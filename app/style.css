@@ -68,16 +68,15 @@ button img,svg,.shade,.hand,.shine,.glow,.rays,.logo,.headline,.hearts{pointer-e
 img{display:block;-webkit-user-drag:none}
 #notice{position:fixed;bottom:12%;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;text-align:center;background:#124837f2;border:2px solid ivory;border-radius:25px;padding:10px 18px;color:white;pointer-events:none;font-size:16px}
 #notice:empty{display:none}
-.char{font-family:"Resource Han Rounded SC Heavy","YouSheBiaoTiYuan","方正粗圆简体","Microsoft YaHei","PingFang SC",sans-serif;font-weight:900}
+.char,.chip{font-family:DinoIslandRound,"Microsoft YaHei","PingFang SC",sans-serif;font-weight:900;font-synthesis:none}
+.char b{font-weight:900}
 .logo img{width:100%;height:auto}
 .logo:has(img){filter:none}
 .egg-hit{width:275px;height:285px;border-radius:50%}
 .eggicon .count{right:-9px;bottom:-7px;background:#ed7730}
 .basket-hit{width:94px;height:90px;left:300px;top:560px;border-radius:35px}
 .basket2{pointer-events:none}
-.heroFood{touch-action:none;cursor:grab}
 .heroFood img{pointer-events:none}
-.food-trail{pointer-events:none}
 .dish.empty{background:#f0f0e8;border-color:#e0e1d5;box-shadow:0 3px #d3d5cb}
 .dish.empty img{filter:grayscale(.85);opacity:.6}
 .earn-mic{position:absolute;top:-5px;left:-5px;width:26px;height:26px;display:grid;place-items:center;background:#079e8d;border:2px solid white;border-radius:50%;color:white;box-shadow:0 2px #08715b;pointer-events:none}
@@ -105,6 +104,7 @@ img{display:block;-webkit-user-drag:none}
 .doneBadge{position:absolute;right:5px;top:18px;display:grid;place-items:center;border-radius:50%;background:#148853;color:white;border:3px solid white;width:38px;height:38px}
 .word{width:max-content;min-width:224px;max-width:370px;min-height:90px;padding:11px 18px;gap:13px}
 .phrase{font-family:"Arial Rounded MT Bold",Arial,sans-serif;font-size:32px;letter-spacing:-.7px;white-space:normal;line-height:1.1;overflow-wrap:anywhere}
+.phrase mark,.speech-text mark{color:#893600;background:#ffdf75;border-radius:.18em;box-shadow:0 2px #ee9718}
 .speak{width:56px;height:56px}
 .context{width:272px;height:119px;border-radius:34px;gap:13px}
 .symbol{font:62px/1.1 "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
@@ -127,8 +127,29 @@ img{display:block;-webkit-user-drag:none}
 .word-prize{width:45px;height:45px;object-fit:contain}
 .word-hint{position:absolute;bottom:calc(100% + 7px);background:#124837f2;color:white;font-size:16px;padding:5px 12px;border-radius:18px;white-space:nowrap}
 .word-mic.listening{color:white;background:#d84b35;text-shadow:none;box-shadow:0 5px #a73327}
-.word-won{gap:18px;color:#155e36}
-.word-won .word-prize{width:56px;height:56px}
+.repeat-btn{width:66px;height:66px;color:white;background:linear-gradient(#53e2ca,#00a78c);box-shadow:0 5px #08775e,inset 0 -4px #058b76}
+.satiety{position:absolute;top:36px;left:214px;background:#134e40e6;border:3px solid #fffadc;border-radius:30px;
+  padding:6px 12px 6px 35px;gap:4px;box-shadow:0 3px #70461d77;pointer-events:none}
+.satiety img{width:46px;height:46px;position:absolute;left:-11px;top:-7px;filter:drop-shadow(0 2px 1px #63310b88)}
+.satiety i{width:18px;height:19px;border-radius:5px;background:#ffffff38}
+.satiety .filled{background:linear-gradient(#eaff86,#88e833);box-shadow:inset 0 -3px #66b82a}
+.satiety.low{background:#944a20}
+.satiety.low .filled{background:#ffb233;box-shadow:inset 0 -3px #e47719}
+.hungry{width:100%;aspect-ratio:1;background:url(hungry.webp) no-repeat;background-size:400% 300%}
+.rating{display:flex;flex-direction:column;align-items:center;gap:7px;pointer-events:none;z-index:1}
+.stars{gap:5px;padding:4px 13px 7px;border-radius:40px;background:#12574ada;border:3px solid #fff8d5;box-shadow:0 4px #72542166}
+.stars span{display:grid}
+.stars svg{width:43px;height:43px;fill:#87a999;stroke:#406f63;filter:drop-shadow(0 2px #183f3690)}
+.stars .gold svg{fill:#ffdf35;stroke:#ff9800;filter:drop-shadow(0 2px #a5550a)}
+.star-food{gap:2px}
+.star-food img{width:46px;height:46px;object-fit:contain;filter:drop-shadow(0 3px 2px #46280966)}
+[data-page=feeding]:has(.rating) .logo,[data-page=learn]:has(.rating) .progress{display:none}
+[data-page=feeding] .rating{top:117px}
+[data-page=talk] .rating{top:626px}
+[data-page=talk] .rating:has(.star-food){flex-direction:row;top:631px;gap:4px}
+[data-page=talk] .star-food img{width:38px;height:38px}
+[data-page=learn] .rating{top:14px;gap:1px}
+[data-page=learn] .star-food img{width:40px;height:40px}
 .horizontal{display:none}
 .route,.horizontal{left:0;top:0}
 #frame.wide{background-position:center 26%}
@@ -143,11 +164,20 @@ img{display:block;-webkit-user-drag:none}
 .wide :is([data-page=home],[data-page=talk]) .mainbtn{left:11px;top:492px}
 .wide .basket2,.wide .basket-hit{translate:140px -40px}
 .wide .bubble{top:230px!important;left:331px}
-.wide [data-page=basket] .logo,.wide [data-page=feeding] .logo,.wide [data-page=feeding] .hand,.wide .food-trail{display:none}
-.wide [data-page=basket] :is(.pet,.shade){translate:-177px 55px}
+.wide [data-page=basket] .logo,.wide [data-page=feeding] .logo{display:none}
+.wide [data-page=basket] :is(.idle-pet,.shade){translate:-177px 55px}
+.wide .satiety{top:calc(250px - var(--extra-y));left:calc(383px + var(--extra-x))}
+.wide [data-page=basket] .satiety{left:5px;top:255px}
+.wide [data-page=talk] .satiety{top:calc(247px - var(--extra-y));left:calc(-66px - var(--extra-x))}
+.wide [data-page=feeding] .rating{left:min(437px,calc(397px + var(--extra-x)));top:257px}
+.wide [data-page=learn] .rating{left:60px;top:232px;width:max-content;flex-direction:row;gap:9px}
+.wide [data-page=learn] .stars{padding:2px 10px 5px}
+.wide [data-page=learn] .stars svg{width:38px;height:38px}
+.wide [data-page=talk] .rating{left:11px;top:420px}
+.wide [data-page=talk] .rating:has(.star-food){top:418px}
 .wide .meals{left:366px;top:339px!important}
-.wide .heroFood:not(.moving){top:380px!important;left:437px}
-.wide [data-page=feeding] .receiver,.wide [data-page=feeding] img.a,.wide [data-page=feeding] .shade{translate:-75px 0}
+.wide .heroFood{top:380px!important;left:437px}
+.wide [data-page=feeding] .receiver,.wide [data-page=feeding] .shade{translate:-75px 0}
 .wide .horizontal{display:block}.wide .route,.wide .finish-flag{display:none}
 .wide [data-page=map] .headline{top:287px!important}
 .wide [data-page=map] .chip{top:227px!important}
@@ -230,5 +260,44 @@ img{display:block;-webkit-user-drag:none}
   display:block;width:100%;height:calc(100% + 2 * var(--controls-space));border:0;pointer-events:none
 }
 .movie-screen iframe.classic{left:12.5%;width:75%}
+.movie-screen.movie-loading iframe{opacity:0}
+.movie-loading::before{
+  content:"";width:32px;aspect-ratio:1;border-radius:50%;border:4px solid #ffffff40;
+  border-top-color:white;animation:movie-load 1s linear infinite
+}
+@keyframes movie-load{to{transform:rotate(360deg)}}
+/* Keep the player geometry stable throughout the tap. Only its native
+   center play button is reachable until the usual viewing lock takes over. */
+.movie-screen.movie-start iframe{pointer-events:auto}
+.movie-start::after{
+  content:"";position:absolute;inset:0;z-index:1;--lo:calc(50% - 44px);--hi:calc(50% + 44px);
+  clip-path:polygon(0 0,100% 0,100% 100%,0 100%,0 0,
+    var(--lo) var(--lo),var(--lo) var(--hi),var(--hi) var(--hi),var(--hi) var(--lo),var(--lo) var(--lo))
+}
 .movie-frame:focus-within{outline:3px solid #007dff;outline-offset:3px}
+
+/* Three independent layers for the nest, reusable light and hatchling. */
+.hatching :is(.hand,.egg-hit){visibility:hidden}
+.opening{height:264px;pointer-events:none;z-index:2;animation:rock-egg .45s ease-in-out;transform-origin:50% 80%}
+.opening>*{position:absolute;inset:0;width:100%;height:100%}
+.opening .shell-bottom{clip-path:polygon(0 0,32% 0,21% 29%,20.83% 39.02%,29.92% 33.71%,37.12% 41.29%,46.97% 32.58%,54.55% 40.15%,64.02% 32.2%,69.7% 39.39%,78.03% 35.98%,76% 26%,66% 0,100% 0,100% 100%,0 100%)}
+.opening .shell-top{clip-path:polygon(32% 0,20.83% 29%,20.83% 39.02%,29.92% 33.71%,37.12% 41.29%,46.97% 32.58%,54.55% 40.15%,64.02% 32.2%,69.7% 39.39%,78.03% 35.98%,76% 26%,66% 0);animation:lift-shell .65s .56s ease-out forwards}
+.opening .crack{fill:none;stroke:#fffef0;stroke-width:5;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:220;filter:drop-shadow(0 0 3px #ff9d06) drop-shadow(0 0 7px #ffea2a);animation:split-shell .52s .1s both}
+.opening .hatch-light{inset:-64% auto auto -50%;width:200%;height:auto}
+.opening .newborn{inset:auto auto 40% 10%;width:80%;height:auto;transform-origin:50% 90%;animation:meet-pet .78s both}
+.wide .opening .newborn{width:68%;left:16%}
+@keyframes rock-egg{20%,65%{rotate:-4deg}40%,84%{rotate:4deg}}
+@keyframes split-shell{0%{stroke-dashoffset:220;opacity:0}10%,88%{opacity:1}80%{stroke-dashoffset:0}100%{opacity:0}}
+@keyframes lift-shell{0%{transform:translate(0,0)}60%{opacity:1}100%{transform:translate(104px,-148px) rotate(51deg);opacity:0}}
+@keyframes meet-pet{0%{opacity:0;transform:translateY(28px) scale(.1)}30%{opacity:1}65%{transform:translateY(-8px) scale(1.04)}86%{transform:translateY(4px) scale(.98)}100%{transform:scale(1)}}
+.actor,.actor>canvas,.actor>img,.actor>.hungry{display:block;aspect-ratio:1;pointer-events:none}
+.actor>canvas,.actor>img{width:100%;height:100%}
+.actor[data-pose=hungry]>canvas{background:none}
+.flying-food{position:absolute;pointer-events:none;z-index:6;filter:drop-shadow(0 3px 3px #88430555)}
+.served{opacity:.35}
+.is-feeding button{pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+  [data-page=home] .hearts{animation:pet-love 1.18s both}
+  @keyframes pet-love{0%{opacity:0;translate:0 14px}30%,70%{opacity:1}100%{opacity:0;translate:0 -26px}}
+}
 
