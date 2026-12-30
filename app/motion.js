@@ -7,76 +7,193 @@ const Motion=(()=>{
   const duration=[1650,1180,1440,850,1880];
   const mouths=[[.68,.35],[.72,.35],[.76,.46],[.79,.37],[.75,.27],[.79,.34],
     [.81,.46],[.72,.28],[.73,.40],[.70,.37],[.80,.28]];
-  let current=null,asset=null,raf=0;
+  let current=null,raf=0,activeId=-1;
+  const sheets=new Map();
+  const file=(id,pose,quick)=>'actions/'+id+'-'+poses[pose]+(quick?'-start':'')+'.webp';
   function markup(id,pose=0,width='100%',left,top){
     const placed=left!==undefined;
     const style=placed?'width:'+width+'px;left:'+left+'px;top:'+top+'px':'width:'+width;
     return '<span class="pet actor'+(placed?' a':'')+'" data-actor="'+id+'" data-pose="'+poses[pose]+'" style="'+style+'" aria-hidden="true">'+
-      still(id,pose)+'</span>';
+      (reduced.matches?still(id,pose):'')+'</span>';
   }
   function still(id,pose){
     if(pose===4)return '<span class="hungry" style="background-position:'+((id%4)*100/3)+'% '+(Math.floor(id/4)*50)+'%"></span>';
     return '<img draggable="false" alt="" src="pet'+id+'-'+pose+'.webp">';
   }
-  function warm(id){
-    if(reduced.matches)return;
-    if(asset?.id===id)return asset;
+  // Start sheets sample every third frame. Both sizes share a single clock.
+  function sheet(id,pose,quick,priority){
+    if(activeId!==id){
+      for(const item of sheets.values())if(!item.loaded)item.image.removeAttribute('src');
+      sheets.clear();
+      activeId=id;
+    }
+    const key=file(id,pose,quick);
+    const cached=sheets.get(key);
+    if(cached){
+      if(priority==='high')cached.image.fetchPriority=priority;
+      return cached;
+    }
     const image=new Image();
-    const compact=id===0&&matchMedia('(pointer:coarse) and (max-width:1024px)').matches;
-    const entry=asset={id,image,size:compact?192:id?304:288};
+    const size=quick?160:(id?304:288);
+    const cols=quick?(id?5:4):6;
+    const height=(id?30:36)/(quick?3:1)/cols*size;
+    const item={image,size,cols,quick,pose};
+    sheets.set(key,item);
     image.decoding='async';
-    image.fetchPriority='low';
-    image.src=compact?'guide-phone.webp?v=1':'motion'+id+'.webp?v=1';
-    entry.ready=image.decode().then(()=>{
-      if(image.naturalWidth!==entry.size*(id?13:14)||image.naturalHeight!==entry.size*(id?12:13))throw Error('Unexpected atlas');
-      entry.loaded=true;return true;
-    }).catch(()=>{if(entry===asset)asset=null;return false});
-    return entry;
+    image.fetchPriority=priority;
+    image.src=key;
+    item.ready=image.decode().then(()=>{
+      if(image.naturalWidth!==size*cols||image.naturalHeight!==height)throw Error('Wrong action sheet');
+      item.loaded=true;
+      return true;
+    }).catch(()=>{
+      if(sheets.get(key)===item)sheets.delete(key);
+      return false;
+    });
+    return item;
+  }
+  // Drop unfinished requests when the scene changes. Keep only the two
+  // most recent detailed poses plus the small starters for this partner.
+  function retain(pose){
+    const full=[];
+    for(const [key,item] of sheets){
+      if(item.pose===pose)continue;
+      if(!item.loaded){
+        sheets.delete(key);
+        item.image.removeAttribute('src');
+      }else if(!item.quick)full.push(key);
+    }
+    while(full.length>1)sheets.delete(full.shift());
+  }
+  function newborn(id){
+    // The hatch and the happy animation share the same download.
+    const item=sheet(id,1,true,'high');
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=item.size;
+    canvas.className='newborn';
+    const ctx=canvas.getContext('2d');
+    item.ready.then(ok=>{
+      if(ok&&ctx){
+        const col=item.cols;
+        draw({sheet:item,ctx,last:-1},col*3);
+      }else{
+        const image=new Image();
+        image.alt='';
+        image.className='newborn';
+        image.src='pet'+id+'-1.webp';
+        if(canvas.isConnected)canvas.replaceWith(image);
+        else canvas.fallback=image;
+      }
+    });
+    return canvas;
+  }
+  function cancelPending(){
+    cancelAnimationFrame(raf);
+    if(!current)return;
+    clearTimeout(current.poster);
+    clearTimeout(current.upgrade);
+    clearTimeout(current.retry);
   }
   function mount(){
-    cancelAnimationFrame(raf);
+    cancelPending();
+    const previous=current;
     current=null;
     const node=document.querySelector('#game [data-actor]');
-    if(!node)return;
+    if(!node){retain(-1);return}
     const id=Number(node.dataset.actor);
-    const run=current={id,node,pose:poses.indexOf(node.dataset.pose),last:-1,start:performance.now()};
-    if(reduced.matches)return;
-    // Keep the initial still responsive while the first screen loads.
-    if(document.readyState!=='complete'&&!asset){
-      window.addEventListener('load',()=>{if(current===run&&node.isConnected)mount()},{once:true});
+    current={id,node,pose:poses.indexOf(node.dataset.pose),count:id?30:36,serial:0};
+    // Keep the last painted frame while a new pose for the same pet arrives.
+    if(!reduced.matches&&previous?.id===id&&previous.canvas){
+      current.canvas=previous.canvas;
+      node.replaceChildren(current.canvas);
+    }
+    play(current);
+  }
+  function play(run){
+    cancelPending();
+    const {node,id,pose}=run,serial=++run.serial;
+    retain(pose);
+    run.canvas?.removeAttribute('data-quality');
+    const live=()=>current===run&&node.isConnected&&run.serial===serial&&!reduced.matches;
+    run.start=performance.now();
+    run.last=-1;
+    run.sheet=null;
+    run.release=null;
+    if(reduced.matches){
+      node.innerHTML=still(id,pose);
       return;
     }
-    const entry=warm(id);
-    function ready(ok){
-      if(!ok||current!==run||!node.isConnected||reduced.matches)return;
-      const canvas=document.createElement('canvas');
-      const size=entry.size;
-      canvas.width=canvas.height=size;
-      run.ctx=canvas.getContext('2d');
-      if(!run.ctx)return;
-      run.image=entry.image;
-      run.size=size;
-      run.cols=id?13:14;
-      run.count=id?30:36;
-      run.start=performance.now();
-      draw(run,0);
-      node.replaceChildren(canvas);
-      raf=requestAnimationFrame(tick);
+    function poster(){
+      if(live()&&!run.sheet)node.innerHTML=still(id,pose);
     }
-    if(entry.loaded)ready(true);
-    else entry.ready.then(ready);
+    function use(item){
+      if(!live()||!item.loaded||run.sheet===item||run.sheet?.quick===false)return;
+      const canvas=run.canvas||(run.canvas=document.createElement('canvas'));
+      const ctx=canvas.getContext('2d');
+      if(!ctx){poster();return}
+      if(!run.sheet&&(pose===0||pose===4))run.start=performance.now();
+      clearTimeout(run.poster);
+      clearTimeout(run.retry);
+      run.sheet=item;
+      run.ctx=ctx;
+      canvas.width=canvas.height=item.size;
+      canvas.dataset.quality=item.quick?'start':'full';
+      run.last=-1;
+      cancelAnimationFrame(raf);
+      if(document.hidden)draw(run,0);
+      else tick(performance.now());
+      if(live()&&canvas.parentNode!==node)node.replaceChildren(canvas);
+    }
+    const full=sheets.get(file(id,pose,false));
+    if(full?.loaded){use(full);return}
+    // Do not wait for window.load, background art, other poses or the voice pack.
+    const first=sheet(id,pose,true,'high');
+    let upgrading=false;
+    function upgrade(){
+      if(!live()||upgrading)return;
+      upgrading=true;
+      const detail=sheet(id,pose,false,'low');
+      detail.ready.then(ok=>{
+        if(ok)return use(detail);
+        if(!live()||run.sheet)return;
+        // One fresh attempt if neither size was available. The still
+        // portrait remains usable even when the connection is lost.
+        run.retry=setTimeout(()=>{
+          if(!live()||run.sheet)return;
+          const retry=sheet(id,pose,true,'high');
+          retry.ready.then(ok=>{if(ok)use(retry)});
+        },2000);
+      });
+    }
+    function begin(ok){
+      if(!live())return;
+      if(!ok){poster();upgrade();return}
+      use(first);
+      if(!live())return;
+      clearTimeout(run.upgrade);
+      run.upgrade=setTimeout(upgrade,100);
+    }
+    if(first.loaded)begin(true);
+    else{
+      // Recover even if a CDN request stalls without an error.
+      // On a slow first visit give the small sheet the connection to itself.
+      const booting=!!document.getElementById('loading');
+      run.poster=setTimeout(poster,booting?2200:700);
+      run.upgrade=setTimeout(upgrade,booting?5500:1600);
+      first.ready.then(begin);
+    }
   }
   function draw(run,frame){
-    const n=run.pose*run.count+frame;
+    const {size,cols,image,quick}=run.sheet;
+    const n=quick?Math.floor(frame/3):frame;
     if(run.last===n)return;
-    const {size,cols,ctx}=run;
-    ctx.clearRect(0,0,size,size);
-    ctx.drawImage(run.image,n%cols*size,Math.floor(n/cols)*size,size,size,0,0,size,size);
+    run.ctx.clearRect(0,0,size,size);
+    run.ctx.drawImage(image,n%cols*size,Math.floor(n/cols)*size,size,size,0,0,size,size);
     run.last=n;
   }
   function tick(now){
     const run=current;
-    if(!run?.node.isConnected||document.hidden)return;
+    if(!run?.node.isConnected||!run.sheet||document.hidden)return;
     const {pose,count,id}=run;
     const elapsed=Math.max(0,now-run.start);
     let t=elapsed/duration[pose];
@@ -109,32 +226,27 @@ const Motion=(()=>{
     run.release=null;
     run.pose=pose;
     run.node.dataset.pose=poses[pose];
-    run.start=performance.now();
-    if(!run.ctx){
-      run.node.innerHTML=still(run.id,pose);
-      return;
-    }
-    cancelAnimationFrame(raf);
-    draw(run,0);
-    raf=requestAnimationFrame(tick);
+    play(run);
   }
   function voice(active){
     if(!current||!['talk','learn','quiz'].includes(document.querySelector('#game').dataset.page))return;
     if(active)set(3);
     else if(current.pose===3&&!current.release){
-      if(!current.ctx||document.hidden)return set(0);
-      const phase=(current.last%current.count)/current.count;
+      if(!current.sheet||document.hidden)return set(0);
+      const phase=current.last*(current.sheet.quick?3:1)/current.count;
       current.release={phase,time:performance.now(),length:Math.max(40,Math.min(phase,1-phase)*360)};
     }
   }
   document.addEventListener('visibilitychange',()=>{
     cancelAnimationFrame(raf);
-    if(!document.hidden&&current?.ctx)raf=requestAnimationFrame(tick);
+    if(!document.hidden&&current?.sheet)raf=requestAnimationFrame(tick);
   });
   reduced.addEventListener('change',()=>{
-    if(current)current.node.innerHTML=still(current.id,current.pose);
-    if(reduced.matches)asset=null;
+    if(reduced.matches){
+      for(const item of sheets.values())if(!item.loaded)item.image.removeAttribute('src');
+      sheets.clear();
+    }
     mount();
   });
-  return {markup,mount,warm,set,voice,duration,mouths};
+  return {markup,mount,newborn,set,voice,duration,mouths};
 })();

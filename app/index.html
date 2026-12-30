@@ -5,24 +5,95 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#20899d">
 <title>恐龙英语岛</title>
-<link rel="icon" href="nest.webp">
+<link rel="icon" href="egg-icon.webp">
 <link rel="preload" as="image" href="land-phone.webp" media="(max-width: 600px)">
 <link rel="preload" as="image" href="land0.webp" media="(width > 600px)">
 <meta name="pronunciation-guide" content="phones.js?v=da3898207344">
-<link rel="stylesheet" href="title-font.css?v=2">
-<link rel="stylesheet" href="style.css?v=33">
+<style>
+#loading{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;overflow:hidden;text-align:center;font:900 20px/1.2 system-ui,sans-serif;color:#135646;background:radial-gradient(ellipse at 50% 60%,#fffcd4,transparent 60%),linear-gradient(#23b7fa,#acf2f7 56%,#fffdce 78%)}
+#loading::before,#loading::after{content:"";position:absolute;bottom:-29%;height:55%;width:130%;border-radius:50%;background:linear-gradient(#83df9b,#2caf75);left:-54%;box-shadow:inset 0 6px #ffffff42}
+#loading::after{left:16%;bottom:-32%;background:linear-gradient(#c9f673,#79cd4a)}
+#loading section{position:relative;z-index:1;width:min(68vw,290px)}
+#loading img{display:block;margin:0 auto 14px;width:min(35vw,34vh,156px);aspect-ratio:1;filter:drop-shadow(0 7px 4px #23582a33)}
+#loading [role=progressbar]{background:#175d58;border:4px solid #fffde7;border-radius:30px;padding:3px;box-shadow:0 4px #c99e50,0 7px 9px #15594930}
+#loading i{display:block;border-radius:20px;width:0;height:16px;background:linear-gradient(#fff799,#ffd635 45%,#ffab16);box-shadow:inset 0 2px #fff6af}
+#loading output{display:block;margin-top:14px;font-variant-numeric:tabular-nums;text-shadow:0 2px #fff}
+#loading nav{position:absolute;top:100%;width:100%;padding-top:14px}
+#loading button{border:3px solid ivory;border-radius:30px;background:#14775b;padding:9px 15px;font:bold 16px system-ui;color:white;box-shadow:0 4px #0e5645;cursor:pointer}
+#loading button+button{background:#ffda44;color:#683800;box-shadow:0 4px #d67819}
+@media(prefers-reduced-motion:no-preference){#loading img{animation:nestRock 1.6s ease-in-out infinite;transform-origin:50% 90%}}
+@keyframes nestRock{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+</style>
 </head>
 <body>
-<div id="frame"><main id="game" aria-label="恐龙英语岛"></main></div>
+<div id="loading">
+  <section>
+    <img src="egg-icon.webp" alt="" fetchpriority="high">
+    <div role="progressbar" aria-label="加载中" aria-valuenow="0"><i></i></div>
+    <output>0%</output>
+    <nav hidden><button>重新加载</button> <button hidden>先进入</button></nav>
+  </section>
+</div>
+<script>
+(()=>{
+  const screen=document.getElementById('loading'),bar=screen.querySelector('[role=progressbar]');
+  const nav=screen.querySelector('nav'),[retry,skip]=nav.children;
+  let completed=0,total=0,slow=false,deadline;
+  function progress(){
+    // Count completed scripts, scenery, visible pictures and the first drawn pose.
+    total ||= document.querySelectorAll('script[defer]').length+3;
+    const percent=Math.floor(++completed*100/total)+'%';
+    bar.firstElementChild.style.width=percent;
+    bar.setAttribute('aria-valuenow',parseInt(percent));
+    screen.querySelector('output').textContent=percent;
+    if(completed===total)requestAnimationFrame(finish);
+  }
+  function finish(){
+    clearTimeout(hint);clearTimeout(deadline);
+    screen.remove();
+    document.getElementById('frame').removeAttribute('inert');
+  }
+  function options(){
+    slow=true;
+    nav.hidden=false;
+    skip.hidden=!document.querySelector('#game[data-page]');
+  }
+  const hint=setTimeout(options,3000);
+  retry.onclick=()=>location.reload();
+  skip.onclick=finish;
+  const loaded=e=>{if(e.target.defer)progress()};
+  document.addEventListener('load',loaded,true);
+  document.addEventListener('DOMContentLoaded',()=>{
+    document.removeEventListener('load',loaded,true);
+    const game=document.getElementById('game'),page=game.dataset.page;
+    if(!page)return options();
+    if(slow)options();
+    deadline=setTimeout(finish,5000);
+    sceneReady.then(ok=>ok?progress():options());
+    Promise.all([...game.querySelectorAll('img')].map(im=>im.decode())).then(progress,options);
+    function check(){
+      if(!screen.isConnected)return;
+      if(page!==game.dataset.page)return finish();
+      const actor=game.querySelector('.actor');
+      if(!actor||actor.querySelector('canvas[data-quality]')||matchMedia('(prefers-reduced-motion: reduce)').matches)return progress();
+      requestAnimationFrame(check);
+    }
+    check();
+  },{once:true});
+})();
+</script>
+<link rel="stylesheet" href="title-font.css?v=2">
+<link rel="stylesheet" href="style.css?v=34">
+<div id="frame" inert><main id="game" aria-label="恐龙英语岛"></main></div>
 <div id="notice" role="status"></div>
-<script src="data.js?v=3"></script>
-<script src="art.js"></script>
-<script src="voice-pack.js?v=da3898207344"></script>
-<script src="drawing.js?v=6"></script>
-<script src="motion.js?v=2"></script>
-<script src="pronounce.js?v=4"></script>
-<script src="speak.js?v=fe59499bbc0e"></script>
-<script src="episodes.js?v=10"></script>
-<script src="player.js?v=11"></script>
-<script src="game.js?v=29"></script>
+<script defer src="data.js?v=3"></script>
+<script defer src="art.js"></script>
+<script defer src="voice-pack.js?v=da3898207344"></script>
+<script defer src="drawing.js?v=6"></script>
+<script defer src="motion.js?v=3"></script>
+<script defer src="pronounce.js?v=5"></script>
+<script defer src="speak.js?v=fe59499bbc0e"></script>
+<script defer src="episodes.js?v=10"></script>
+<script defer src="player.js?v=11"></script>
+<script defer src="game.js?v=30"></script>
 </body></html>

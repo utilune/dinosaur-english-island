@@ -3,28 +3,25 @@ const game=document.querySelector('#game'), frame=document.querySelector('#frame
 const key='skyenglish.ten.v1', nest='nest.webp';
 const dragon=(id,pose=0)=>'pet'+id+'-'+pose+'.webp';
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-// Chromium may retain the final frame of a single-play WebP. Give each
-// appearance its own playback URL while sharing the downloaded bytes.
-const clips=new Map();
-function cacheClip(file){
-  if(location.protocol==='file:'||reduced.matches||clips.has(file))return;
-  clips.set(file,null);
-  fetch(file).then(r=>r.ok?r.blob():null).then(data=>clips.set(file,data)).catch(()=>clips.delete(file));
-}
-function restartClip(node){
-  if(!node)return;
-  const file=node.getAttribute('src');
-  const data=clips.get(file);
-  if(!data){
-    node.srcset=file+'?play='+performance.now()+' 1x';
-    return;
+// Each hatch gets a fresh playback URL. Fetch the light only on the first tap.
+let lightData;
+function hatchLight(){
+  const light=new Image();
+  light.alt='';
+  light.className='hatch-light';
+  const file=location.protocol==='file:'?'hatch-light.webp':'hatch-light-small.webp';
+  const replay=()=>{light.src=file+'?play='+performance.now()};
+  if(location.protocol==='file:')replay();
+  else{
+    lightData??=fetch(file,{priority:'low'}).then(r=>r.ok?r.blob():null).catch(()=>null);
+    lightData.then(data=>{
+      if(!data){lightData=null;replay();return}
+      const url=URL.createObjectURL(data);
+      light.onload=light.onerror=()=>URL.revokeObjectURL(url);
+      light.src=url;
+    });
   }
-  const url=URL.createObjectURL(data);
-  node.onload=node.onerror=()=>{
-    URL.revokeObjectURL(url);
-    node.onload=node.onerror=null;
-  };
-  node.srcset=url+' 1x';
+  return light;
 }
 const snack=id=>'food'+id+'.webp';
 const img=(src,cls='',style='')=>'<img draggable="false" alt="" class="'+cls+'" style="'+style+'" src="'+src+'">';
@@ -130,18 +127,19 @@ new ResizeObserver(layout).observe(frame);
 window.addEventListener('resize',layout);
 landscape.addEventListener('change',layout);
 layout();
-let requestedScene=-1;
+let requestedScene=-1,sceneReady;
 function setScene(bg){
   if(bg===requestedScene)return;
   requestedScene=bg;
   const picture=new Image();
   picture.src=bg===0&&matchMedia('(max-width:600px)').matches?'land-phone.webp':'land'+bg+'.webp';
-  picture.decode().then(()=>{
+  sceneReady=picture.decode().then(()=>{
     if(requestedScene===bg){
       document.body.style.setProperty('--scene','url('+picture.src+')');
       game.dataset.background=bg;
     }
-  }).catch(()=>{if(requestedScene===bg)requestedScene=-1});
+    return true;
+  }).catch(()=>{if(requestedScene===bg)requestedScene=-1;return false});
 }
 function show(page,content,bg=0){
   leaveMovie();
@@ -153,19 +151,16 @@ function show(page,content,bg=0){
   game.dataset.page=page;
   setScene(bg);
   game.innerHTML=content;
-  if(page==='prize')cacheClip('hatch-light.webp');
   Motion.mount();
   document.body.scrollTop=0;
 }
 function starter(){
   show('starter',startEgg(313)+button('first','mid egg-hit','孵化第一只恐龙','','top:294px'));
-  const warmEgg=()=>{if(state.first&&!document.hidden)cacheClip('hatch-light.webp')};
-  if(document.readyState==='complete')warmEgg();
-  else window.addEventListener('load',warmEgg,{once:true});
 }
 function revealEgg(id,done){
-  Motion.warm(id);
   if(reduced.matches)return done();
+  const baby=Motion.newborn(id);
+  const light=hatchLight();
   game.classList.add('hatching');
   const egg=game.querySelector('.eggbig');
   // These three siblings keep the shell, reusable light and partner independent.
@@ -174,10 +169,10 @@ function revealEgg(id,done){
     img(nest,'shell-bottom')+img(nest,'shell-top')+crack);
   const stage=game.querySelector('.opening');
   delay(()=>{
-    stage.insertAdjacentHTML('beforeend',img('hatch-light.webp','hatch-light'));
-    restartClip(stage.querySelector('.hatch-light'));
+    if(!light.naturalWidth)stage.classList.add('flash');
+    stage.append(light);
   },450);
-  delay(()=>stage.insertAdjacentHTML('beforeend',img(dragon(id,1),'newborn')),680);
+  delay(()=>stage.append(baby.fallback||baby),680);
   delay(done,2080);
 }
 function hatchFirst(){
@@ -207,7 +202,7 @@ function updateHunger(){
 setInterval(updateHunger,60000);
 function header(){
   const n=pets.filter((_,i)=>pending(i)).length;
-  return button('pets','a round eggicon','我的恐龙',img(nest)+(n?div('count','',n):''));
+  return button('pets','a round eggicon','我的恐龙',img('egg-icon.webp')+(n?div('count','',n):''));
 }
 function pantry(){
   const items=foods.map((name,i)=>{
@@ -279,7 +274,7 @@ function home(pose=0,auto=true,earned,stars){
     delay(()=>{game.querySelector('.rating')?.remove();updateHunger()},2700);
   }
   if(auto&&(state.recent.length||state.review.length)&&Date.now()-state.lastInvite>=60000)
-    delay(()=>{if(!document.hidden)talk(true)},4500);
+    delay(()=>{if(!document.hidden&&!document.getElementById('loading'))talk(true)},4500);
 }
 function pat(){
   home(1,false);
@@ -382,7 +377,6 @@ function talk(auto,foodId){
     followButton(text,'','mid ',foodId));
   positionFood();
   speak(text);
-  Pronunciation.prepare();
   dismissSoon();
 }
 function dismissSoon(){
@@ -419,6 +413,7 @@ function microphone(){
     game.querySelector('[data-do=later]').focus();
     return;
   }
+  Pronunciation.prepare();
   if(lesson)return repeatWord();
   const text=phraseById(invite)[0];
   const setFollow=mode=>{game.querySelector('.word-mic').outerHTML=followButton(text,mode,'mid ',requestedFood)};
@@ -486,7 +481,6 @@ function hatch(id){
 const levelBadge=(c,top)=>mid('chip',top,'Level '+(c+1));
 function prize(c){
   const id=c+1;
-  if(c<9){const next=new Image();next.src='land'+(c+1)+'.webp'}
   if(!pending(id))return map();
   show('prize',homeBtn()+levelBadge(c,68)+title('新恐龙蛋',134)+startEgg(349)+
     button('hatch:'+id,'mid egg-hit','孵化'+pets[id].name,'','top:333px'),c);
@@ -645,7 +639,6 @@ function learn(k,step){
     '<div class="mid row lesson-actions" aria-live="polite"></div>',c);
   wordActions();
   speak(sample);
-  Pronunciation.prepare();
 }
 function advance(){
   const {id,c,k,step}=study;

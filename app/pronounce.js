@@ -181,9 +181,10 @@ const Pronunciation=(()=>{
     return {distance,phones,issue,ratio:original.length/ref.length};
   }
   async function compare(text,data){
-    return assess(text,await decode(data));
+    const [samples]=await Promise.all([decode(data),prepare()]);
+    return assess(text,samples);
   }
-  // Only fetch pronunciation data once a practice card is opened.
+  // Fetch pronunciation data only when the user starts a recording.
   let pending;
   function prepare(){
     if(load())return Promise.resolve(load());

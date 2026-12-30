@@ -275,6 +275,8 @@ body:has(.wide [data-page=talk]) #notice{bottom:76%}
 .opening .shell-top{clip-path:polygon(32% 0,20.83% 29%,20.83% 39.02%,29.92% 33.71%,37.12% 41.29%,46.97% 32.58%,54.55% 40.15%,64.02% 32.2%,69.7% 39.39%,78.03% 35.98%,76% 26%,66% 0);animation:lift-shell .65s .56s ease-out forwards}
 .opening .crack{fill:none;stroke:#fffef0;stroke-width:5;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:220;filter:drop-shadow(0 0 3px #ff9d06) drop-shadow(0 0 7px #ffea2a);animation:split-shell .52s .1s both}
 .opening .hatch-light{inset:-64% auto auto -50%;width:200%;height:auto}
+.opening.flash::before{content:"";position:absolute;inset:-58% -45% -32%;background:radial-gradient(closest-side,#fff,#fffaa3a8 41%,transparent);animation:egg-flash 1s both}
+@keyframes egg-flash{0%,100%{opacity:0;transform:scale(.35)}30%{opacity:1;transform:scale(1.1)}}
 .opening .newborn{inset:auto auto 40% 10%;width:80%;height:auto;transform-origin:50% 90%;animation:meet-pet .78s both}
 .wide .opening .newborn{width:68%;left:16%}
 @keyframes rock-egg{20%,65%{rotate:-4deg}40%,84%{rotate:4deg}}
