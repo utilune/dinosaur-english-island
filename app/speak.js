@@ -2,6 +2,23 @@
 // Both languages share a track and cancel each other on replay or microphone start.
 const playerVoice = new Audio();
 playerVoice.preload = 'none';
+// A single greeting from the course pack. Fetch its bytes even on phones
+// that defer HTMLAudioElement preloading until the first user gesture.
+let greetingURL='welcome.mp3';
+async function prepareGreeting(){
+  if(location.protocol==='file:')return;
+  const response=await fetch(greetingURL);
+  if(!response.ok)throw Error('Greeting unavailable');
+  const clip=await response.blob();
+  if(!clip.size)throw Error('Empty greeting');
+  greetingURL=URL.createObjectURL(clip);
+}
+function greet(){
+  stopVoice();
+  if(playerVoice.getAttribute('src')!==greetingURL)playerVoice.src=greetingURL;
+  playerVoice.playbackRate=1;
+  return playerVoice.play();
+}
 let voiceRun = 0, voiceTimer, recognition, micTimer, consent = false;
 function guideVoice(active){
   Motion.voice(active);
@@ -36,7 +53,7 @@ function speak(text, slow=false, lang='en-US') {
   const [start,end]=range;
   playerVoice.onerror=fallback;
   try {
-    if(!playerVoice.src)playerVoice.src=voicePackURL;
+    if(playerVoice.getAttribute('src')!==voicePackURL)playerVoice.src=voicePackURL;
     playerVoice.playbackRate=slow ? 0.76 : 1;
     playerVoice.currentTime=start;
     playerVoice.play().then(()=>{

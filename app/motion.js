@@ -9,7 +9,10 @@ const Motion=(()=>{
     [.81,.46],[.72,.28],[.73,.40],[.70,.37],[.80,.28]];
   let current=null,raf=0,activeId=-1;
   const sheets=new Map();
-  const file=(id,pose,quick)=>'actions/'+id+'-'+poses[pose]+(quick?'-start':'')+'.webp';
+  // Small screens use a smaller sheet with the same frame count and timing.
+  const mobile=matchMedia('(max-width:600px)').matches;
+  const compact=pose=>mobile&&(pose===0||pose===4);
+  const file=(id,pose,quick)=>'actions/'+id+'-'+poses[pose]+(quick?'-start':compact(pose)?'-phone':'')+'.webp';
   function markup(id,pose=0,width='100%',left,top){
     const placed=left!==undefined;
     const style=placed?'width:'+width+'px;left:'+left+'px;top:'+top+'px':'width:'+width;
@@ -17,7 +20,7 @@ const Motion=(()=>{
       (reduced.matches?still(id,pose):'')+'</span>';
   }
   function still(id,pose){
-    if(pose===4)return '<span class="hungry" style="background-position:'+((id%4)*100/3)+'% '+(Math.floor(id/4)*50)+'%"></span>';
+    if(pose===4)return '<span class="hungry"><img alt="" draggable="false" src="hungry.webp" style="left:-'+(id%4)*100+'%;top:-'+Math.floor(id/4)*100+'%"></span>';
     return '<img draggable="false" alt="" src="pet'+id+'-'+pose+'.webp">';
   }
   // Start sheets sample every third frame. Both sizes share a single clock.
@@ -34,7 +37,7 @@ const Motion=(()=>{
       return cached;
     }
     const image=new Image();
-    const size=quick?160:(id?304:288);
+    const size=quick?160:compact(pose)?224:(id?304:288);
     const cols=quick?(id?5:4):6;
     const height=(id?30:36)/(quick?3:1)/cols*size;
     const item={image,size,cols,quick,pose};
@@ -146,6 +149,16 @@ const Motion=(()=>{
     }
     const full=sheets.get(file(id,pose,false));
     if(full?.loaded){use(full);return}
+    // The initial home screen stays covered until the complete current pose is drawn.
+    // Skip the preview sheet and static fallback while the loader is visible.
+    if(document.getElementById('loading')&&node.closest('[data-page=home]')){
+      const detail=sheet(id,pose,false,'high');
+      run.ready=detail.ready.then(ok=>{
+        if(ok)use(detail);
+        return live()&&run.sheet===detail&&run.last>=0;
+      });
+      return;
+    }
     // Do not wait for window.load, background art, other poses or the voice pack.
     const first=sheet(id,pose,true,'high');
     let upgrading=false;
@@ -176,10 +189,8 @@ const Motion=(()=>{
     if(first.loaded)begin(true);
     else{
       // Recover even if a CDN request stalls without an error.
-      // On a slow first visit give the small sheet the connection to itself.
-      const booting=!!document.getElementById('loading');
-      run.poster=setTimeout(poster,booting?2200:700);
-      run.upgrade=setTimeout(upgrade,booting?5500:1600);
+      run.poster=setTimeout(poster,700);
+      run.upgrade=setTimeout(upgrade,1600);
       first.ready.then(begin);
     }
   }
@@ -248,5 +259,8 @@ const Motion=(()=>{
     }
     mount();
   });
-  return {markup,mount,newborn,set,voice,duration,mouths};
+  function ready(){
+    return current?.ready??Promise.resolve(!current||reduced.matches||!!current.sheet);
+  }
+  return {markup,mount,newborn,set,voice,duration,mouths,ready};
 })();

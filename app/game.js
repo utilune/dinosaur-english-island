@@ -132,12 +132,17 @@ function setScene(bg){
   if(bg===requestedScene)return;
   requestedScene=bg;
   const picture=new Image();
+  picture.className='land';
+  picture.alt='';
+  picture.draggable=false;
   picture.src=bg===0&&matchMedia('(max-width:600px)').matches?'land-phone.webp':'land'+bg+'.webp';
   sceneReady=picture.decode().then(()=>{
-    if(requestedScene===bg){
-      document.body.style.setProperty('--scene','url('+picture.src+')');
-      game.dataset.background=bg;
-    }
+    if(requestedScene!==bg)return false;
+    // Display the very image we decoded, without another CSS background request.
+    const old=frame.querySelector('.land');
+    if(old)old.replaceWith(picture);
+    else frame.prepend(picture);
+    game.dataset.background=bg;
     return true;
   }).catch(()=>{if(requestedScene===bg)requestedScene=-1;return false});
 }
@@ -180,6 +185,7 @@ function hatchFirst(){
   state.first=false;
   state.bag[0]+=2;
   save();
+  greet().catch(()=>{if(game.dataset.page==='starter')speak('Hello!')});
   revealEgg(0,()=>{home(1,false);delay(()=>home(),1200)});
 }
 const hungerInterval=4*60*60*1000;
@@ -273,8 +279,12 @@ function home(pose=0,auto=true,earned,stars){
     if(stars===3)celebrate();
     delay(()=>{game.querySelector('.rating')?.remove();updateHunger()},2700);
   }
-  if(auto&&(state.recent.length||state.review.length)&&Date.now()-state.lastInvite>=60000)
-    delay(()=>{if(!document.hidden&&!document.getElementById('loading'))talk(true)},4500);
+  if(auto&&(state.recent.length||state.review.length)&&Date.now()-state.lastInvite>=60000){
+    const pet=game.querySelector('.actor');
+    const schedule=()=>{if(pet.isConnected)delay(()=>{if(!document.hidden)talk(true)},4500)};
+    if(document.getElementById('loading'))document.addEventListener('island-ready',schedule,{once:true});
+    else schedule();
+  }
 }
 function pat(){
   home(1,false);
@@ -749,7 +759,7 @@ game.addEventListener('click',event=>{
   }
 });
 document.addEventListener('keydown',e=>{
-  if(e.key!=='Escape'||game.matches('.hatching,.is-feeding'))return;
+  if(e.key!=='Escape'||frame.hasAttribute('inert')||game.matches('.hatching,.is-feeding'))return;
   const page=game.dataset.page;
   if(page==='learn'||page==='quiz'||page==='movie')map();
   else if(page!=='starter')home(0,false);
