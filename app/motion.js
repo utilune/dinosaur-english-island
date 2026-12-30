@@ -22,11 +22,13 @@ const Motion=(()=>{
     if(reduced.matches)return;
     if(asset?.id===id)return asset;
     const image=new Image();
-    const entry=asset={id,image};
+    const compact=id===0&&matchMedia('(pointer:coarse) and (max-width:1024px)').matches;
+    const entry=asset={id,image,size:compact?192:id?304:288};
     image.decoding='async';
-    image.src='motion'+id+'.webp?v=1';
+    image.fetchPriority='low';
+    image.src=compact?'guide-phone.webp?v=1':'motion'+id+'.webp?v=1';
     entry.ready=image.decode().then(()=>{
-      if(image.naturalWidth!==(id?3952:4032)||image.naturalHeight!==(id?3648:3744))throw Error('Unexpected atlas');
+      if(image.naturalWidth!==entry.size*(id?13:14)||image.naturalHeight!==entry.size*(id?12:13))throw Error('Unexpected atlas');
       entry.loaded=true;return true;
     }).catch(()=>{if(entry===asset)asset=null;return false});
     return entry;
@@ -39,11 +41,16 @@ const Motion=(()=>{
     const id=Number(node.dataset.actor);
     const run=current={id,node,pose:poses.indexOf(node.dataset.pose),last:-1,start:performance.now()};
     if(reduced.matches)return;
+    // Keep the initial still responsive while the first screen loads.
+    if(document.readyState!=='complete'&&!asset){
+      window.addEventListener('load',()=>{if(current===run&&node.isConnected)mount()},{once:true});
+      return;
+    }
     const entry=warm(id);
     function ready(ok){
       if(!ok||current!==run||!node.isConnected||reduced.matches)return;
       const canvas=document.createElement('canvas');
-      const size=id?304:288;
+      const size=entry.size;
       canvas.width=canvas.height=size;
       run.ctx=canvas.getContext('2d');
       if(!run.ctx)return;

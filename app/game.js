@@ -89,7 +89,7 @@ function save(){
   try{localStorage.setItem(key,JSON.stringify(state))}
   catch{notify('浏览器无法保存进度')}
 }
-let timers=[], busy=false, invite=null, selected=null;
+let timers=[], busy=false, invite=null;
 const delay=(callback,ms)=>timers.push(setTimeout(callback,ms));
 const landscape=matchMedia('(orientation: landscape)');
 function layout(){
@@ -106,6 +106,8 @@ function layout(){
   if(wide)game.style.setProperty('--collection-scale',Math.min(width/866,height/400)/scale);
   game.style.setProperty('--extra-x',Math.max(0,(width/scale-(wide?780:400))/2)+'px');
   game.style.setProperty('--extra-y',Math.max(0,(height/scale-(wide?436:866))/2)+'px');
+  const strip=game.querySelector('.snacks');
+  if(strip)foodEdges(strip);
 }
 // Fit the largest 16:9 frame between the two navigation buttons or below them.
 function sizeMovieFrame(width,height){
@@ -133,7 +135,7 @@ function setScene(bg){
   if(bg===requestedScene)return;
   requestedScene=bg;
   const picture=new Image();
-  picture.src='land'+bg+'.webp';
+  picture.src=bg===0&&matchMedia('(max-width:600px)').matches?'land-phone.webp':'land'+bg+'.webp';
   picture.decode().then(()=>{
     if(requestedScene===bg){
       document.body.style.setProperty('--scene','url('+picture.src+')');
@@ -151,13 +153,15 @@ function show(page,content,bg=0){
   game.dataset.page=page;
   setScene(bg);
   game.innerHTML=content;
-  if(page==='starter'||page==='prize')cacheClip('hatch-light.webp');
+  if(page==='prize')cacheClip('hatch-light.webp');
   Motion.mount();
-  if(page==='starter')Motion.warm(0);
   document.body.scrollTop=0;
 }
 function starter(){
-  show('starter',title()+startEgg(359)+button('first','mid egg-hit','孵化第一只恐龙','','top:340px'));
+  show('starter',startEgg(313)+button('first','mid egg-hit','孵化第一只恐龙','','top:294px'));
+  const warmEgg=()=>{if(state.first&&!document.hidden)cacheClip('hatch-light.webp')};
+  if(document.readyState==='complete')warmEgg();
+  else window.addEventListener('load',warmEgg,{once:true});
 }
 function revealEgg(id,done){
   Motion.warm(id);
@@ -194,34 +198,86 @@ function fullness(id=state.pet,now=Date.now()){
   const elapsed=Math.max(0,now-record.at);
   return Math.max(0,record.value-Math.floor(elapsed/hungerInterval));
 }
-function hungerMeter(){
-  const value=fullness();
-  return '<div class="satiety row'+(value<=1?' low':'')+'" role="meter" aria-label="饱食度" aria-valuemin="0" aria-valuemax="5" aria-valuenow="'+value+'">'+
-    img(snack(0))+times(5,i=>'<i class="'+(i<value?'filled':'')+'"></i>').join('')+'</div>';
-}
 function idlePet(){
   return Motion.markup(state.pet,fullness()>1?0:4);
 }
 function updateHunger(){
-  if(game.classList.contains('is-feeding'))return;
-  const meter=game.querySelector('.satiety');
-  if(!meter||Number(meter.getAttribute('aria-valuenow'))===fullness())return;
-  meter.outerHTML=hungerMeter();
-  const idle=game.querySelector('.idle-pet');
-  if(idle&&!busy)Motion.set(fullness()>1?0:4);
+  if(!busy&&game.querySelector('.idle-pet'))Motion.set(fullness()>1?0:4);
 }
 setInterval(updateHunger,60000);
 function header(){
   const n=pets.filter((_,i)=>pending(i)).length;
-  return button('pets','a round eggicon','我的恐龙',img(nest)+(n?div('count','',n):''))+title();
+  return button('pets','a round eggicon','我的恐龙',img(nest)+(n?div('count','',n):''));
 }
-function home(pose=0,auto=true){
-  invite=null;selected=null;
+function pantry(){
+  const items=foods.map((name,i)=>{
+    const n=state.bag[i];
+    if(!n)return '';
+    return button('choose:'+i,'snack',name+' '+n+'，点击喂食',
+      img(snack(i))+div('count','',n));
+  }).join('');
+  return div('mid pantry','',
+    (items?'<div class="snacks" role="group" aria-label="我的食物">'+items+'</div>':'')+
+    button('earn','add-food','跟读获得随机食物',icon('plus',36)));
+}
+let foodOffset=0;
+function foodEdges(strip){
+  const left=strip.scrollLeft,right=strip.scrollWidth-strip.clientWidth-left;
+  strip.style.setProperty('--fade-left',left>1?'29px':'0px');
+  strip.style.setProperty('--fade-right',right>1?'29px':'0px');
+  foodOffset=left;
+}
+function positionFood(earned){
+  const strip=game.querySelector('.snacks');
+  if(!strip){foodOffset=0;return}
+  strip.scrollLeft=foodOffset;
+  if(earned!==undefined){
+    const target=strip.querySelector('[data-do="choose:'+earned+'"]');
+    if(target){
+      target.classList.add('earned');
+      strip.scrollLeft=target.offsetLeft-(strip.clientWidth-target.offsetWidth)/2;
+    }
+  }
+  foodEdges(strip);
+  // Touch uses native scrolling. Capture only deliberate mouse drags.
+  let drag;
+  strip.addEventListener('pointerdown',e=>{
+    drag=null;
+    if(e.pointerType==='mouse'&&e.button===0&&strip.scrollWidth>strip.clientWidth)
+      drag={id:e.pointerId,x:e.clientX,left:strip.scrollLeft,scale:game.getBoundingClientRect().width/400};
+  });
+  strip.addEventListener('pointermove',e=>{
+    if(drag?.id!==e.pointerId||!(e.buttons&1))return;
+    const dx=e.clientX-drag.x;
+    if(!drag.moved&&Math.abs(dx)<6)return;
+    if(!drag.moved)strip.setPointerCapture(e.pointerId);
+    drag.moved=true;
+    strip.scrollLeft=drag.left-dx/drag.scale;
+  });
+  strip.addEventListener('click',e=>{
+    if(drag?.moved&&e.detail)e.stopPropagation();
+    drag=null;
+  });
+  strip.addEventListener('wheel',e=>{
+    if(e.ctrlKey||Math.abs(e.deltaX)>=Math.abs(e.deltaY)||strip.scrollWidth<=strip.clientWidth)return;
+    e.preventDefault();
+    strip.scrollLeft+=e.deltaY*(e.deltaMode===1?20:1);
+  },{passive:false});
+  strip.addEventListener('scroll',()=>{if(strip.isConnected)foodEdges(strip)},{passive:true});
+}
+function home(pose=0,auto=true,earned,stars){
+  invite=null;
   const happy=pose===1;
-  show('home',header()+hungerMeter()+sh(564,237,196)+
-    button('pat',happy?'a':'a idle-pet','摸摸'+pets[state.pet].name,happy?Motion.markup(state.pet,1):idlePet(),'top:285px;left:28px;width:333px')+
-    (happy?div('hearts','',hearts):'')+food(totalFood())+button('basket','a basket-hit','食物篮 '+totalFood(),'')+
-    button('map','mid row mainbtn','继续学习',icon('play',35)+(state.recent.length?'继续':'开始')));
+  show('home',header()+sh(506,237)+
+    button('pat',happy?'a':'a idle-pet','摸摸'+pets[state.pet].name,happy?Motion.markup(state.pet,1):idlePet(),'top:214px;left:26px;width:348px')+
+    (happy?div('hearts','',hearts):'')+pantry()+
+    button('map','mid row mainbtn','继续学习',icon('play',35)+(state.recent.length?'继续':'开始'))+
+    (stars?rating(stars,earned):''));
+  positionFood(earned);
+  if(stars){
+    if(stars===3)celebrate();
+    delay(()=>{game.querySelector('.rating')?.remove();updateHunger()},2700);
+  }
   if(auto&&(state.recent.length||state.review.length)&&Date.now()-state.lastInvite>=60000)
     delay(()=>{if(!document.hidden)talk(true)},4500);
 }
@@ -229,25 +285,11 @@ function pat(){
   home(1,false);
   delay(()=>state.recent.length||state.review.length?talk(false):home(),reduced.matches?480:Motion.duration[1]+20);
 }
-function basket(){
-  const dishes=foods.map((name,i)=>{
-    const n=state.bag[i];
-    return button('choose:'+i,n?'dish':'dish empty',name+' '+n+(n?'，喂食':'，跟读获得'),
-      img(snack(i))+div('count','',n)+(n?'':div('earn-mic','',icon('mic',16))));
-  }).join('');
-  show('basket',header()+hungerMeter()+sh(478,201)+at('idle-pet',60,259,idlePet(),'width:266px')+
-    mid('panel meals',559,dishes)+circle('home','关闭','close',321,514));
-}
-function prepareFood(i,stars){
-  if(!state.bag[i])return;
-  selected=i;
-  show('feeding',header()+rating(stars,i)+sh(544,232,155)+at('receiver',-3,269,idlePet(),'width:323px')+
-    button('serve','mid glass row heroFood','喂'+foods[i],img(snack(i)),'top:631px')+circle('home','取消','close',316,743));
-  if(stars===3)celebrate();
-}
 function feed(i,source){
-  const target=game.querySelector('.receiver,.idle-pet');
+  const target=game.querySelector('.actor');
   if(!target||busy||!state.bag[i])return;
+  timers.forEach(clearTimeout);timers=[];
+  stopVoice();stopMic();
   busy=true;
   game.classList.add('is-feeding');
   const from=source.querySelector('img').getBoundingClientRect();
@@ -259,8 +301,8 @@ function feed(i,source){
   state.bag[i]--;
   state.fullness[state.pet]={value:Math.min(5,fullness()+2),at:Date.now()};
   save();
-  const counter=source.querySelector('.count');
-  if(counter)counter.textContent=state.bag[i];
+  if(state.bag[i])source.querySelector('.count').textContent=state.bag[i];
+  else source.style.visibility='hidden';
   game.querySelector('.rating')?.remove();
   source.classList.add('served');
   Motion.set(2);
@@ -275,7 +317,10 @@ function feed(i,source){
       {transform:'translate('+dx+'px,'+dy+'px) scale(0)'}
     ],{duration:465,fill:'forwards'});
   }
-  delay(()=>{const meter=game.querySelector('.satiety');if(meter)meter.outerHTML=hungerMeter()},470);
+  delay(()=>{
+    game.querySelector('.pantry').outerHTML=pantry();
+    positionFood();
+  },470);
   delay(()=>{home(1,false);delay(()=>home(0,false),1250)},reduced.matches?280:Motion.duration[2]+40);
 }
 
@@ -329,13 +374,15 @@ function talk(auto,foodId){
   // A new child can ask for food before completing their first lesson.
   invite=state.review[0]??(pool.length?pool[Math.floor(Math.random()*pool.length)]:0);
   const text=phraseById(invite)[0];
-  show('talk',header()+hungerMeter()+sh(564,237,196)+Motion.markup(state.pet,0,333,28,285)+
+  show('talk',header()+sh(506,237)+Motion.markup(state.pet,0,348,26,214)+
     button('replay','mid panel bubble row','再听一次 '+text,
       div('speak','',icon('sound',28))+'<span lang="en" class="speech-text">'+text+'</span>',
-      'top:207px;font-size:'+(text.length>18?21:text.length>13?23:text.length>10?27:32)+'px')+
-    food(totalFood())+button('basket','a basket-hit','食物篮 '+totalFood(),'')+
+      'top:118px;font-size:'+(text.length>18?21:text.length>13?23:text.length>10?27:32)+'px')+
+    pantry()+
     followButton(text,'','mid ',foodId));
+  positionFood();
   speak(text);
+  Pronunciation.prepare();
   dismissSoon();
 }
 function dismissSoon(){
@@ -359,15 +406,15 @@ function microphone(){
   if(recognition || (lesson ? !game.querySelector('.word-mic') : invite===null))return;
   timers.forEach(clearTimeout);timers=[];
   stopVoice();
-  if(!(window.SpeechRecognition||window.webkitSpeechRecognition)){
-    if(lesson)return wordActions('unavailable','这里不能识别语音');
-    home(0,false);notify('这里不能识别语音，可以继续学习');return;
+  if(!Pronunciation.canRecord()&&!(window.SpeechRecognition||window.webkitSpeechRecognition)){
+    if(lesson)return wordActions('unavailable','请用 Safari 或 Chrome 打开');
+    home(0,false);notify('请用 Safari 或 Chrome 打开');return;
   }
   if(!consent){
     const modal=document.querySelector('#permission');
     if(modal)return;
     game.insertAdjacentHTML('beforeend','<div id="permission" role="dialog" aria-modal="true" aria-label="请家长确认">'+
-      div('cover','')+mid('panel consent',290,'请家长确认<p>浏览器可能联网识别语音，本机临时对比示范发音，不保存录音。星级仅供练习。仅本次打开有效。</p>'+
+      div('cover','')+mid('panel consent',290,'请家长确认<p>'+(preferLocal()?'跟读只在本机对比示范发音。':'浏览器可能联网识别语音，本机对比示范发音。')+'游戏不保存录音。星级仅供练习。仅本次打开有效。</p>'+
       div('row','',button('later','later','暂不开启','暂不开启')+button('agree','','允许跟读','允许跟读')))+'</div>');
     game.querySelector('[data-do=later]').focus();
     return;
@@ -387,8 +434,10 @@ function microphone(){
     if(!proceed||!stars){
       highlightPractice(text,range);
       game.insertAdjacentHTML('beforeend',rating(stars,earned));
-      const count=game.querySelector('.basket2 .count');
-      if(count)count.textContent=totalFood();
+      if(stars){
+        game.querySelector('.pantry').outerHTML=pantry();
+        positionFood(earned);
+      }
       if(proceed){
         speak(text,true);
         delay(()=>home(0,false),3000);
@@ -396,8 +445,7 @@ function microphone(){
       }
       setFollow('retry');speak(text,true);dismissSoon();return;
     }
-    invite=null;
-    prepareFood(earned,stars);
+    home(0,false,earned,stars);
   },msg=>{
     setFollow('retry');
     notify(msg);
@@ -435,11 +483,12 @@ function hatch(id){
     Motion.markup(id,1,280,61,200)+sparks(-115)+
     mid('panel list',568,tile(state.pet)+tile(id))+at('marker',283,710,'新伙伴','pointer-events:none'),id-1));
 }
+const levelBadge=(c,top)=>mid('chip',top,'Level '+(c+1));
 function prize(c){
   const id=c+1;
   if(c<9){const next=new Image();next.src='land'+(c+1)+'.webp'}
   if(!pending(id))return map();
-  show('prize',homeBtn()+mid('chip',68,'第 '+id+' 章')+title('新恐龙蛋',134)+startEgg(349)+
+  show('prize',homeBtn()+levelBadge(c,68)+title('新恐龙蛋',134)+startEgg(349)+
     button('hatch:'+id,'mid egg-hit','孵化'+pets[id].name,'','top:333px'),c);
 }
 const points=[[86,305],[300,391],[86,477],[300,563],[86,649]];
@@ -451,7 +500,7 @@ function map(c=state.chapter){
   const next=resume ? resume.k : points.findIndex((_,k)=>!done(c,k));
   const ready=points.every((_,k)=>done(c,k));
   const turn=(dir,label)=>button('chapter:'+(c+dir),'a round turn '+(dir<0?'prev':'next'),label,icon('back',25));
-  let body=homeBtn()+mid('chip',39,'第 '+(c+1)+' 章')+title(chapters[c],108)+
+  let body=homeBtn()+levelBadge(c,107)+
     (c>0?turn(-1,'上一章'):'')+(c<openChapter()?turn(1,'下一章'):'')+road+wideRoad;
   points.forEach(([x,y],k)=>{
     const ok=done(c,k),active=k===next;
@@ -596,6 +645,7 @@ function learn(k,step){
     '<div class="mid row lesson-actions" aria-live="polite"></div>',c);
   wordActions();
   speak(sample);
+  Pronunciation.prepare();
 }
 function advance(){
   const {id,c,k,step}=study;
@@ -680,9 +730,8 @@ game.addEventListener('click',event=>{
     case 'study-pet':studyForPet(i);break;
     case 'hatch':hatch(i);break;
     case 'pat':pat();break;
-    case 'basket':basket();break;
-    case 'choose':if(state.bag[i])feed(i,el);else talk(false,i);break;
-    case 'serve':feed(selected,el);break;
+    case 'earn':talk(false,Math.floor(Math.random()*foods.length));break;
+    case 'choose':feed(i,el);break;
     case 'mic':microphone();break;
     case 'later':
       if(game.dataset.page==='learn'){

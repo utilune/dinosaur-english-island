@@ -129,8 +129,8 @@ const Pronunciation=(()=>{
       return out;
     });
   }
-  function assess(text,pcm){
-    const original=features(pcm),ref=reference(load(),text);
+  function assess(text,pcm,original=features(pcm)){
+    const ref=reference(load(),text);
     let heard=original;
     if(!heard.length)return {silent:true};
     if(!ref.length)return null;
@@ -178,38 +178,119 @@ const Pronunciation=(()=>{
         issue={index,word:p.word,name:p.name,reason:'sound'};
       }
     }
-    return {distance,phones,issue};
+    return {distance,phones,issue,ratio:original.length/ref.length};
   }
   async function compare(text,data){
     return assess(text,await decode(data));
   }
+  // Only fetch pronunciation data once a practice card is opened.
+  let pending;
+  function prepare(){
+    if(load())return Promise.resolve(load());
+    if(!pending)pending=new Promise(resolve=>{
+      const script=document.createElement('script');
+      script.src=document.querySelector('meta[name=pronunciation-guide]').content;
+      script.onload=script.onerror=()=>{pending=null;script.remove();resolve(load())};
+      document.head.append(script);
+    });
+    return pending;
+  }
+  function canRecord(){
+    return !!(navigator.mediaDevices?.getUserMedia&&(window.AudioContext||window.webkitAudioContext));
+  }
+  function resample(samples,hz){
+    const output=new Float32Array(Math.floor(samples.length*rate/hz));
+    for(let i=0;i<output.length;i++){
+      const start=Math.floor(i*hz/rate),end=Math.max(start+1,Math.floor((i+1)*hz/rate));
+      let sum=0;
+      for(let j=start;j<end;j++)sum+=samples[j];
+      output[i]=sum/(end-start);
+    }
+    return output;
+  }
+  // Capture PCM directly. No dependence on the recorder's container or AAC decoder.
+  // Use a zero-output graph so the microphone is never monitored on the speakers.
   function capture(){
-    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder||!window.OfflineAudioContext)return null;
-    let stream,recorder,closed=false;
-    const release=()=>stream?.getTracks().forEach(track=>track.stop());
+    if(!canRecord())return null;
+    let ctx,stream,input,node,closed=false,resolve;
+    const ended=new Promise(done=>{resolve=done});
     const chunks=[];
-    navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}).then(s=>{
-      stream=s;
-      if(closed){release();return}
-      recorder=new MediaRecorder(s);
-      recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-      recorder.start();
-    }).catch(()=>{release()});
+    let length=0,voiced=0,last=0,peak=0;
+    function release(){
+      stream?.getTracks().forEach(track=>track.stop());
+      if(node){node.onaudioprocess=null;node.disconnect()}
+      input?.disconnect();
+      if(ctx&&ctx.state!=='closed')ctx.close().catch(()=>{});
+    }
+    function close(error){
+      if(closed)return;
+      closed=true;release();resolve(error);
+    }
+    try{
+      // Resume in the original tap handler, before the permission prompt.
+      ctx=new (window.AudioContext||window.webkitAudioContext)();
+      ctx.resume().catch(()=>close('audio'));
+      navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}).then(s=>{
+        stream=s;
+        if(closed){s.getTracks().forEach(t=>t.stop());return}
+        if(ctx.state!=='running')ctx.resume().catch(()=>close('audio'));
+        input=ctx.createMediaStreamSource(stream);
+        node=ctx.createScriptProcessor(2048,1,1);
+        node.onaudioprocess=e=>{
+          if(closed)return;
+          const buffer=e.inputBuffer.getChannelData(0);
+          chunks.push(buffer.slice());
+          length+=buffer.length;
+          let power=0;
+          for(const value of buffer)power+=value*value;
+          const rms=Math.sqrt(power/buffer.length);
+          peak=Math.max(rms,peak);
+          if(rms>Math.max(.006,peak*.065)){voiced+=buffer.length;last=length}
+          const hz=ctx.sampleRate;
+          if((voiced>=.1*hz&&length-last>.9*hz)||length>7*hz)close();
+        };
+        input.connect(node);node.connect(ctx.destination);
+      }).catch(e=>close(['NotAllowedError','SecurityError'].includes(e.name)?'denied':'audio'));
+    }catch{close('audio')}
     return {
-      cancel(){closed=true;release()},
-      async finish(text){
-        closed=true;
-        if(!recorder||recorder.state!=='recording'){release();return null}
-        try{
-          const stopped=new Promise(resolve=>{recorder.onstop=resolve});
-          recorder.stop();release();
-          await Promise.race([stopped,new Promise(resolve=>setTimeout(resolve,900))]);
-          if(!chunks.length)return null;
-          return await compare(text,await new Blob(chunks,{type:recorder.mimeType}).arrayBuffer());
-        }catch{return null}
-        finally{release()}
+      ended,
+      cancel(){close('cancel');chunks.length=0},
+      async finish(text,local=false){
+        close();
+        const error=await ended;
+        if(error||!length)return null;
+        const raw=new Float32Array(length);
+        let pos=0;
+        for(const block of chunks){raw.set(block,pos);pos+=block.length}
+        chunks.length=0;
+        const pcm=resample(raw,ctx.sampleRate);
+        const frames=features(pcm);
+        if(!frames.length)return {silent:true};
+        if(!load())await prepare();
+        const guide=load();
+        if(!guide)return null;
+        let best=assess(text,pcm,frames);
+        if(!best||!local)return best;
+        // Compare alternate recordings of the same prompt, e.g. hello / Hello!
+        // A clearly better match to another lesson word should not pass.
+        const target=normalize(text);
+        let other=Infinity;
+        for(const key of Object.keys(guide.entries)){
+          if(key===text)continue;
+          const candidate=normalize(key);
+          if(candidate===target){
+            const alt=assess(key,pcm,frames);
+            if(alt.distance<best.distance)best=alt;
+          }else if(!candidate.includes(' ')||target.includes(candidate)||candidate.includes(target)){
+            const ref=reference(guide,key);
+            if(frames.length<ref.length*.55||frames.length>ref.length*1.8)continue;
+            other=Math.min(other,distance(frames,ref));
+          }
+        }
+        best.mismatch=other+.085<best.distance;
+        return best;
       }
     };
   }
-  return {capture,features,distance,load,reference,compare,assess};
+  return {capture,canRecord,prepare,features,distance,load,reference,compare,assess};
 })();

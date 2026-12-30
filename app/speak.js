@@ -1,7 +1,7 @@
 'use strict';
 // Both languages share a track and cancel each other on replay or microphone start.
-const playerVoice = new Audio(voicePackURL);
-playerVoice.preload = 'metadata';
+const playerVoice = new Audio();
+playerVoice.preload = 'none';
 let voiceRun = 0, voiceTimer, recognition, micTimer, consent = false;
 function guideVoice(active){
   Motion.voice(active);
@@ -36,6 +36,7 @@ function speak(text, slow=false, lang='en-US') {
   const [start,end]=range;
   playerVoice.onerror=fallback;
   try {
+    if(!playerVoice.src)playerVoice.src=voicePackURL;
     playerVoice.playbackRate=slow ? 0.76 : 1;
     playerVoice.currentTime=start;
     playerVoice.play().then(()=>{
@@ -99,9 +100,9 @@ function gradeSpeech(target,result,audio){
 // Return offsets in the displayed phrase. Never render recognized text.
 function practiceRange(target,result,audio){
   const words=Array.from(target.matchAll(/[a-z']+/gi));
-  const heard=normalize(result.transcript).split(' ');
+  const heard=result?normalize(result.transcript).split(' '):[];
   let offset=0;
-  for(const w of words){
+  for(const w of result?words:[]){
     const parts=normalize(w[0]).split(' ');
     for(const part of parts){
       const actual=heard[offset++];
@@ -120,46 +121,79 @@ function practiceRange(target,result,audio){
   const pos=spelling?lower.indexOf(spelling):-1;
   return pos<0?[w.index,w[0].length]:[w.index+pos,spelling.length];
 }
+let serviceBlocked=false;
+function preferLocal(){
+  const apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||
+    (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  return Pronunciation.canRecord()&&(apple||serviceBlocked||/MicroMessenger/i.test(navigator.userAgent)||
+    !(window.SpeechRecognition||window.webkitSpeechRecognition));
+}
+function localStars(audio){
+  if(!audio||audio.silent||!Number.isFinite(audio.distance))return null;
+  if(audio.mismatch||audio.ratio<.4||audio.ratio>2.6||audio.distance>.60)return 0;
+  if(audio.issue||audio.ratio<.55||audio.ratio>2||audio.distance>.53)return 1;
+  return audio.distance<=.36?3:2;
+}
 function listen(text,onScore,onRetry){
-  const Engine=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!Engine){onRetry('这里不能识别语音，可以继续学习');return}
   stopMic();stopVoice();
-  try{
-    const rec=recognition=new Engine();
-    rec.lang='en-US';
-    rec.continuous=false;
-    rec.interimResults=false;
-    rec.maxAlternatives=1;
-    let final=false;
-    function retry(msg,unavailable=false){
-      if(rec!==recognition||final)return;
-      stopMic();onRetry(msg,unavailable);
+  const Engine=window.SpeechRecognition||window.webkitSpeechRecognition;
+  let local=preferLocal(),rec,final=false;
+  if(!local&&Engine){
+    try{rec=new Engine()}catch{local=true}
+  }
+  if(!rec){local=true;rec={}}
+  recognition=rec;
+  const active=()=>rec===recognition&&!final;
+  function retry(msg,unavailable=false){
+    if(rec!==recognition)return;
+    stopMic();onRetry(msg,unavailable);
+  }
+  async function finish(result){
+    if(!active())return;
+    final=true;
+    clearTimeout(micTimer);
+    const audio=rec.capture?await Promise.race([
+      rec.capture.finish(text,local).catch(()=>null),
+      new Promise(resolve=>setTimeout(()=>resolve(null),local?5000:1800))
+    ]):null;
+    if(rec!==recognition)return;
+    if(local&&!audio)return retry(Pronunciation.load()?'没听清，再试试':'示范音加载中，请重试',true);
+    const stars=local?localStars(audio):gradeSpeech(text,result,audio);
+    stopMic();
+    if(stars===null)onRetry('没听清，再试试');
+    else onScore(stars,stars<2?practiceRange(text,result,audio):null);
+  }
+  function useRecording(){
+    if(!active())return;
+    local=true;
+    rec.onresult=rec.onerror=rec.onend=null;
+    try{rec.abort?.()}catch{}
+    if(!rec.capture?.ended)return retry('请用 Safari 或 Chrome 打开',true);
+    rec.capture.ended.then(error=>{
+      if(!active())return;
+      if(error==='denied')return retry('请允许使用麦克风',true);
+      if(error)return retry('麦克风不可用，请换浏览器',true);
+      finish(null);
+    });
+  }
+  micTimer=setTimeout(()=>retry('请检查麦克风，再试试',true),12000);
+  rec.capture=Pronunciation.capture();
+  if(local)return useRecording();
+  rec.lang='en-US';rec.continuous=false;rec.interimResults=false;rec.maxAlternatives=1;
+  rec.onresult=e=>{
+    if(!active()||local)return;
+    const result=e.results?.[0]?.[0];
+    if(!result?.transcript)return retry('没听清，再试试');
+    return finish(result);
+  };
+  rec.onerror=e=>{
+    if(!active()||local)return;
+    if(['not-allowed','service-not-allowed','network','audio-capture','language-not-supported'].includes(e.error)){
+      serviceBlocked=true;
+      return useRecording();
     }
-    rec.onresult=async e=>{
-      if(rec!==recognition||final)return;
-      const result=e.results?.[0]?.[0];
-      if(!result?.transcript)return retry('没听清，再试试');
-      final=true;
-      clearTimeout(micTimer);
-      // Wait for the local audio only briefly, and discard late results after navigation.
-      const audio=rec.capture?await Promise.race([
-        rec.capture.finish(text),new Promise(resolve=>setTimeout(()=>resolve(null),1800))
-      ]):null;
-      if(rec!==recognition)return;
-      const stars=gradeSpeech(text,result,audio);
-      stopMic();
-      if(stars===null)onRetry('没听清，再试试');
-      else onScore(stars,stars<2?practiceRange(text,result,audio):null);
-    };
-    rec.onerror=e=>retry(({
-      'not-allowed':'麦克风未开启，可以继续学习',
-      'service-not-allowed':'语音服务不可用，可以继续学习',
-      'network':'语音服务连接不上，稍后再试',
-      'audio-capture':'请检查麦克风'
-    })[e.error]||'没听清，再试试',['not-allowed','service-not-allowed','network','audio-capture','language-not-supported'].includes(e.error));
-    rec.onend=()=>retry('没听清，再试试');
-    micTimer=setTimeout(()=>retry('再点一次麦克风'),12000);
-    rec.capture=Pronunciation.capture();
-    rec.start();
-  }catch{stopMic();onRetry('麦克风暂时不可用',true)}
+    retry('没听清，再试试');
+  };
+  rec.onend=()=>{if(active()&&!local)retry('没听清，再试试')};
+  try{rec.start()}catch{serviceBlocked=true;useRecording()}
 }
