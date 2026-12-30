@@ -42,10 +42,19 @@
   const nav=screen.querySelector('nav'),output=screen.querySelector('output');
   let failed=false,scripts=0;
   const retry=()=>{nav.hidden=false};
-  const hint=setTimeout(retry,10000);
-  nav.querySelector('button').onclick=()=>location.reload();
+  let hint=setTimeout(retry,15000);
+  function resetButton(){
+    const button=nav.querySelector('button');
+    button.className='';
+    button.textContent='重新加载';
+    button.onclick=()=>location.reload();
+    nav.hidden=true;
+  }
+  resetButton();
   function fail(){
+    if(failed)return;
     failed=true;
+    document.dispatchEvent(new Event('island-load-error'));
     clearTimeout(hint);
     output.textContent='加载失败';
     retry();
@@ -68,6 +77,24 @@
   document.addEventListener('load',loaded,true);
   document.addEventListener('error',broken,true);
   const paint=()=>new Promise(requestAnimationFrame);
+  // Reuse the same cover when a child hatches or selects a new partner.
+  window.preparePartner=async(id,done)=>{
+    if(screen.isConnected)return;
+    resetButton();
+    document.getElementById('frame').setAttribute('inert','');
+    document.body.prepend(screen);
+    progress(0);
+    hint=setTimeout(retry,15000);
+    try{
+      await HomeAssets.prepare(id,f=>progress(99*f));
+      clearTimeout(hint);
+      nav.hidden=true;
+      progress(100);
+      await paint();
+      enter();
+      done();
+    }catch{fail()}
+  };
   function enter(){
     if(!screen.isConnected)return;
     screen.remove();
@@ -104,8 +131,11 @@
       if(game.querySelector('.actor'))tasks.push(Motion.ready().then(ok=>{
         if(!ok)throw Error('First pose unavailable');
       }));
-      let complete=0;
-      await Promise.all(tasks.map(task=>task.then(()=>progress(25+74*++complete/tasks.length))));
+      let complete=0,homeProgress=0;
+      const update=()=>progress(25+(returning?14:74)*complete/tasks.length+60*homeProgress);
+      const visible=tasks.map(task=>task.then(()=>{complete++;update()}));
+      if(returning)visible.push(HomeAssets.prepare(state.pet,f=>{homeProgress=f;update()}));
+      await Promise.all(visible);
       // Keep the cover through a render frame, including on a slow or hidden tab.
       await paint();
       if(!document.querySelector('#frame > .land')||failed)return fail();
@@ -129,10 +159,11 @@
 <script defer src="art.js"></script>
 <script defer src="voice-pack.js?v=da3898207344"></script>
 <script defer src="drawing.js?v=6"></script>
-<script defer src="motion.js?v=4"></script>
+<script defer src="ready.js?v=1"></script>
+<script defer src="motion.js?v=5"></script>
 <script defer src="pronounce.js?v=5"></script>
-<script defer src="speak.js?v=7f95ad7a5ebf"></script>
+<script defer src="speak.js?v=84a1e24768ac"></script>
 <script defer src="episodes.js?v=10"></script>
 <script defer src="player.js?v=11"></script>
-<script defer src="game.js?v=31"></script>
+<script defer src="game.js?v=32"></script>
 </body></html>

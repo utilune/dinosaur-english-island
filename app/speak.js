@@ -2,6 +2,14 @@
 // Both languages share a track and cancel each other on replay or microphone start.
 const playerVoice = new Audio();
 playerVoice.preload = 'none';
+let packSource=voicePackURL,packDownload;
+function prepareVoice(progress){
+  if(HomeAssets.local)return Promise.resolve();
+  return packDownload??=HomeAssets.blob(voicePackURL,progress).then(data=>{
+    // Keep one complete, seekable local source for English and Chinese.
+    packSource=URL.createObjectURL(data);
+  });
+}
 // A single greeting from the course pack. Fetch its bytes even on phones
 // that defer HTMLAudioElement preloading until the first user gesture.
 let greetingURL='welcome.mp3';
@@ -53,7 +61,7 @@ function speak(text, slow=false, lang='en-US') {
   const [start,end]=range;
   playerVoice.onerror=fallback;
   try {
-    if(playerVoice.getAttribute('src')!==voicePackURL)playerVoice.src=voicePackURL;
+    if(playerVoice.getAttribute('src')!==packSource)playerVoice.src=packSource;
     playerVoice.playbackRate=slow ? 0.76 : 1;
     playerVoice.currentTime=start;
     playerVoice.play().then(()=>{

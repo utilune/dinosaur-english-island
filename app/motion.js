@@ -11,8 +11,7 @@ const Motion=(()=>{
   const sheets=new Map();
   // Small screens use a smaller sheet with the same frame count and timing.
   const mobile=matchMedia('(max-width:600px)').matches;
-  const compact=pose=>mobile&&(pose===0||pose===4);
-  const file=(id,pose,quick)=>'actions/'+id+'-'+poses[pose]+(quick?'-start':compact(pose)?'-phone':'')+'.webp';
+  const file=(id,pose,quick)=>'actions/'+id+'-'+poses[pose]+(quick?'-start':mobile?'-phone':'')+'.webp';
   function markup(id,pose=0,width='100%',left,top){
     const placed=left!==undefined;
     const style=placed?'width:'+width+'px;left:'+left+'px;top:'+top+'px':'width:'+width;
@@ -37,48 +36,69 @@ const Motion=(()=>{
       return cached;
     }
     const image=new Image();
-    const size=quick?160:compact(pose)?224:(id?304:288);
+    const size=quick?160:mobile?224:(id?304:288);
     const cols=quick?(id?5:4):6;
     const height=(id?30:36)/(quick?3:1)/cols*size;
     const item={image,size,cols,quick,pose};
     sheets.set(key,item);
     image.decoding='async';
     image.fetchPriority=priority;
-    image.src=key;
-    item.ready=image.decode().then(()=>{
+    item.ready=(async()=>{
+      let url;
+      try{
+        if(!quick&&location.protocol!=='file:'&&typeof HomeAssets!=='undefined'){
+          const data=await HomeAssets.blob(key,f=>item.progress?.(f));
+          if(sheets.get(key)!==item)return false;
+          url=URL.createObjectURL(data);
+        }
+        image.src=url||key;
+        await image.decode();
+      }finally{if(url)URL.revokeObjectURL(url)}
       if(image.naturalWidth!==size*cols||image.naturalHeight!==height)throw Error('Wrong action sheet');
       item.loaded=true;
       return true;
-    }).catch(()=>{
-      if(sheets.get(key)===item)sheets.delete(key);
+    })().catch(()=>{
+      if(sheets.get(key)===item){
+        sheets.delete(key);
+        if(image.src.startsWith('blob:'))HomeAssets.discard(key);
+      }
       return false;
     });
     return item;
   }
-  // Drop unfinished requests when the scene changes. Keep only the two
-  // most recent detailed poses plus the small starters for this partner.
-  function retain(pose){
-    const full=[];
-    for(const [key,item] of sheets){
-      if(item.pose===pose)continue;
-      if(!item.loaded){
-        sheets.delete(key);
-        item.image.removeAttribute('src');
-      }else if(!item.quick)full.push(key);
-    }
-    while(full.length>1)sheets.delete(full.shift());
+  // All five poses stay available across feeds and page changes. Switching
+  // partners releases the previous set in sheet(), never midway through a bite.
+  let preparedStill=-1;
+  function prepared(id){
+    if(reduced.matches)return preparedStill===id;
+    return poses.every((_,pose)=>sheets.get(file(id,pose,false))?.loaded);
+  }
+  function prepare(id,progress){
+    return Promise.all(poses.map(async(_,pose)=>{
+      if(reduced.matches){
+        const image=new Image();
+        image.src=pose===4?'hungry.webp':'pet'+id+'-'+pose+'.webp';
+        await image.decode();
+      }else{
+        const item=sheet(id,pose,false,'high');
+        item.progress=f=>progress(pose,f);
+        const ok=await item.ready;
+        item.progress=null;
+        if(!ok)throw Error('Missing action '+id+'/'+pose);
+      }
+      progress(pose,1);
+    })).then(()=>{if(reduced.matches)preparedStill=id});
   }
   function newborn(id){
     // The hatch and the happy animation share the same download.
-    const item=sheet(id,1,true,'high');
+    const item=sheets.get(file(id,1,false))||sheet(id,1,true,'high');
     const canvas=document.createElement('canvas');
     canvas.width=canvas.height=item.size;
     canvas.className='newborn';
     const ctx=canvas.getContext('2d');
     item.ready.then(ok=>{
       if(ok&&ctx){
-        const col=item.cols;
-        draw({sheet:item,ctx,last:-1},col*3);
+        draw({sheet:item,ctx,last:-1},id?15:12);
       }else{
         const image=new Image();
         image.alt='';
@@ -102,7 +122,7 @@ const Motion=(()=>{
     const previous=current;
     current=null;
     const node=document.querySelector('#game [data-actor]');
-    if(!node){retain(-1);return}
+    if(!node)return;
     const id=Number(node.dataset.actor);
     current={id,node,pose:poses.indexOf(node.dataset.pose),count:id?30:36,serial:0};
     // Keep the last painted frame while a new pose for the same pet arrives.
@@ -115,7 +135,6 @@ const Motion=(()=>{
   function play(run){
     cancelPending();
     const {node,id,pose}=run,serial=++run.serial;
-    retain(pose);
     run.canvas?.removeAttribute('data-quality');
     const live=()=>current===run&&node.isConnected&&run.serial===serial&&!reduced.matches;
     run.start=performance.now();
@@ -262,5 +281,5 @@ const Motion=(()=>{
   function ready(){
     return current?.ready??Promise.resolve(!current||reduced.matches||!!current.sheet);
   }
-  return {markup,mount,newborn,set,voice,duration,mouths,ready};
+  return {markup,mount,newborn,set,voice,duration,mouths,ready,prepare,prepared};
 })();

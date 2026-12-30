@@ -182,11 +182,13 @@ function revealEgg(id,done){
 }
 function hatchFirst(){
   if(!state.first)return;
-  state.first=false;
-  state.bag[0]+=2;
-  save();
   greet().catch(()=>{if(game.dataset.page==='starter')speak('Hello!')});
-  revealEgg(0,()=>{home(1,false);delay(()=>home(),1200)});
+  preparePartner(0,()=>{
+    state.first=false;
+    state.bag[0]+=2;
+    save();
+    revealEgg(0,()=>{home(1,false);delay(()=>home(),1200)});
+  });
 }
 const hungerInterval=4*60*60*1000;
 function fullness(id=state.pet,now=Date.now()){
@@ -208,7 +210,7 @@ function updateHunger(){
 setInterval(updateHunger,60000);
 function header(){
   const n=pets.filter((_,i)=>pending(i)).length;
-  return button('pets','a round eggicon','我的恐龙',img('egg-icon.webp')+(n?div('count','',n):''));
+  return button('pets','a round eggicon','我的恐龙',img(HomeAssets.egg)+(n?div('count','',n):''));
 }
 function pantry(){
   const items=foods.map((name,i)=>{
@@ -267,6 +269,8 @@ function positionFood(earned){
   strip.addEventListener('scroll',()=>{if(strip.isConnected)foodEdges(strip)},{passive:true});
 }
 function home(pose=0,auto=true,earned,stars){
+  if(game.dataset.page==='pair'&&!Motion.prepared(state.pet))
+    return preparePartner(state.pet,()=>home(pose,auto,earned,stars));
   invite=null;
   const happy=pose===1;
   show('home',header()+sh(506,237)+
@@ -482,6 +486,7 @@ function studyForPet(id){
 function hatch(id){
   if(!pending(id))return;
   if(game.dataset.page!=='prize')prize(id-1);
+  if(!Motion.prepared(id))return preparePartner(id,()=>hatch(id));
   state.owned.push(id);fullness(id);save();
   revealEgg(id,()=>
   show('pair',title('跟谁回家？',97)+closeBtn()+aura(132)+sh(456,256)+
@@ -729,7 +734,11 @@ game.addEventListener('click',event=>{
     case 'first':hatchFirst();break;
     case 'home':home();break;
     case 'pets':collection();break;
-    case 'pet':if(state.owned.includes(i)){state.pet=i;save();home()}break;
+    case 'pet':if(state.owned.includes(i)){
+      const choose=()=>{state.pet=i;save();home()};
+      if(Motion.prepared(i))choose();
+      else preparePartner(i,choose);
+    }break;
     case 'study-pet':studyForPet(i);break;
     case 'hatch':hatch(i);break;
     case 'pat':pat();break;
