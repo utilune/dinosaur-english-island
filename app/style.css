@@ -65,6 +65,14 @@ body:has([data-page=talk]) #notice{bottom:40%;z-index:5}
 .char b{font-weight:900}
 .egg-hit{width:275px;height:285px;border-radius:50%}
 .eggicon .count{right:-9px;bottom:-7px;background:#ed7730}
+.satiety{position:absolute;top:38px;right:calc(20px - var(--extra-x));background:#134e40e6;border:3px solid #fffadc;border-radius:30px;
+  padding:6px 12px 6px 35px;gap:4px;box-shadow:0 3px #70461d77;pointer-events:none}
+.satiety img{width:46px;height:46px;position:absolute;left:-11px;top:-7px;filter:drop-shadow(0 2px 1px #63310b88)}
+.satiety i{width:18px;height:19px;border-radius:5px;background:#ffffff38}
+.satiety .filled{background:linear-gradient(#eaff86,#88e833);box-shadow:inset 0 -3px #66b82a}
+.satiety.low{background:#944a20}
+.satiety.low .filled{background:#ffb233;box-shadow:inset 0 -3px #e47719}
+.wide .satiety{top:calc(254px - var(--extra-y));right:calc(-155px - var(--extra-x))}
 .bubble{width:max-content;max-width:368px;min-width:224px;padding:5px 18px;gap:13px;color:#173f34;font:900 32px "Arial Rounded MT Bold",Arial,sans-serif;letter-spacing:-.7px;white-space:normal}
 .bubble .speech-text{min-width:0;line-height:1.17;text-wrap:balance;overflow-wrap:anywhere}
 .row svg,.speak{flex:none}
@@ -126,6 +134,9 @@ body:has([data-page=talk]) #notice{bottom:40%;z-index:5}
 [data-page=home] .rating{top:96px}
 [data-page=talk] .rating{top:26px;left:235px;flex-direction:row;gap:4px;width:max-content}
 [data-page=talk] .star-food img{width:34px;height:34px}
+#frame:not(.wide) [data-page=talk] .rating{top:38px;left:149px}
+#frame:not(.wide) [data-page=talk] .stars{gap:1px;padding:3px 4px 5px}
+#frame:not(.wide) [data-page=talk] :is(.stars svg,.star-food img){width:24px;height:24px}
 [data-page=talk] .bubble{min-height:78px}
 .pantry{top:572px;display:flex;align-items:center;justify-content:center;gap:12px;width:max-content;max-width:calc(374px + 2 * var(--extra-x));height:104px}
 .snacks{position:relative;display:flex;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x;gap:5px;padding:9px 4px 14px}
@@ -156,10 +167,22 @@ body:has([data-page=talk]) #notice{bottom:40%;z-index:5}
 .wide [data-page=prize] :is(.egg-hit,.eggbig,.shine,.rays,.glow,.hand,.shade){translate:180px -40px}
 .wide [data-page=prize] .chip{top:344px!important;left:12px}
 .wide [data-page=prize] .headline{top:416px!important;left:-191px}
-.wide :is([data-page=home],[data-page=talk]) .mainbtn{left:460px;top:388px}
+.wide [data-page=talk] .mainbtn{left:460px;top:388px}
+.wide [data-page=home] .mainbtn{
+  left:auto;top:auto;right:calc(-155px - var(--extra-x));bottom:calc(244px - var(--extra-y));
+  width:218px;transform:none
+}
 .wide :is([data-page=home],[data-page=talk]) .shade{top:493px!important}
 .wide [data-do=pat],.wide [data-page=talk] .actor{top:222px!important;left:35px!important;width:330px!important}
 .wide .pantry{top:537px;max-width:690px}
+/* Keep short food rows centered under the pet. Leave 24px before the play button. */
+.wide [data-page=home] .pantry{
+  top:calc(537px + var(--extra-y));
+  max-width:calc(468px + 2 * var(--extra-x));
+  transform:translateX(min(-50%,calc(113px + var(--extra-x) - 100%)))
+}
+.wide [data-page=home] .snack{flex-shrink:1;min-width:60px;grid-template-columns:minmax(0,1fr)}
+.wide [data-page=home] .snack img{max-width:100%}
 .wide .bubble{top:328px!important;left:-42px;max-width:263px;gap:8px;padding:7px 12px}
 .wide .bubble:after{left:80%;transform:scaleX(-1)}
 .wide [data-page=home] .rating{left:-68px;top:364px}
@@ -209,6 +232,7 @@ body:has(.wide [data-page=talk]) #notice{bottom:76%}
   position:absolute;inset:0;width:100%;height:100%;transform:none;overflow:hidden;
   isolation:isolate
 }
+.movie-stage,.movie-layer{position:absolute;inset:0;container-type:size}
 .movie-nav{
   position:absolute;z-index:2;top:calc(var(--safe-t) + var(--film-gap));
   width:var(--film-back);height:var(--film-back)
@@ -240,7 +264,7 @@ body:has(.wide [data-page=talk]) #notice{bottom:76%}
 }
 .poster-play svg{width:50%;height:auto;translate:5% 0}
 .movie-poster .duration{
-  position:absolute;right:3%;bottom:5%;background:#092e24d9;color:white;
+  position:absolute;left:3%;bottom:5%;background:#092e24d9;color:white;
   border-radius:99px;padding:5px 12px;font:700 clamp(14px,3cqw,24px)/1.2 Arial,sans-serif
 }
 .movie-screen{background:#050809;overflow:hidden;touch-action:none;-webkit-touch-callout:none;user-select:none}
@@ -266,6 +290,36 @@ body:has(.wide [data-page=talk]) #notice{bottom:76%}
     var(--lo) var(--lo),var(--lo) var(--hi),var(--hi) var(--hi),var(--hi) var(--lo),var(--lo) var(--lo))
 }
 .movie-frame:focus-within{outline:3px solid #007dff;outline-offset:3px}
+.movie-expand{
+  position:absolute;z-index:3;right:clamp(6px,2cqw,16px);bottom:clamp(6px,2cqw,16px);
+  width:clamp(44px,6cqw,52px);aspect-ratio:1;display:grid;place-items:center;
+  color:white;background:#061c28b8;border-radius:14px;box-shadow:inset 0 0 0 1px #ffffff52
+}
+.movie-expand:hover{background:#0a443ee8}
+.movie-stage.movie-full{background:#050809;overflow:hidden}
+.movie-full .movie-frame{
+  border:0;box-shadow:none;outline:none;border-radius:0;
+  left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(100cqw,177.77778cqh);aspect-ratio:16/9
+}
+.movie-full .movie-frame.movie-classic{width:min(100cqw,133.33333cqh);aspect-ratio:4/3}
+.movie-full .movie-screen iframe.classic{left:0;width:100%}
+.movie-full .movie-nav,.movie-full .movie-expand{
+  color:#fff;background:#061c28ac;box-shadow:inset 0 0 0 1px #ffffff52;
+  transition:opacity .18s
+}
+.movie-full .movie-expand{right:max(12px,var(--safe-r));bottom:max(12px,var(--safe-b))}
+.movie-quiet :is(.movie-nav,.movie-expand):not(:focus-visible){opacity:0;pointer-events:none}
+/* On a portrait handset turn the whole stage, including the native play target.
+   Physical rotation changes the viewport, so the extra turn drops out. */
+@media (orientation:portrait){
+  .movie-full.movie-mobile .movie-layer{
+    inset:auto;left:50%;top:50%;width:100cqh;height:100cqw;
+    transform:translate(-50%,-50%) rotate(90deg);
+    --safe-t:env(safe-area-inset-right,0px);--safe-b:env(safe-area-inset-left,0px);
+    --safe-l:env(safe-area-inset-top,0px);--safe-r:env(safe-area-inset-bottom,0px)
+  }
+}
 
 /* Three independent layers for the nest, reusable light and hatchling. */
 .hatching :is(.hand,.egg-hit){visibility:hidden}

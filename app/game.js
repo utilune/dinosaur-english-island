@@ -204,13 +204,21 @@ function fullness(id=state.pet,now=Date.now()){
 function idlePet(){
   return Motion.markup(state.pet,fullness()>1?0:4);
 }
+function hungerMeter(value=fullness()){
+  return '<div class="satiety row'+(value<=1?' low':'')+'" role="meter" aria-label="饱食度" aria-valuemin="0" aria-valuemax="5" aria-valuenow="'+value+'">'+
+    img(snack(0))+times(5,i=>'<i class="'+(i<value?'filled':'')+'"></i>').join('')+'</div>';
+}
 function updateHunger(){
-  if(!busy&&game.querySelector('.idle-pet'))Motion.set(fullness()>1?0:4);
+  const meter=game.querySelector('.satiety');
+  if(!meter)return;
+  const value=fullness();
+  if(Number(meter.getAttribute('aria-valuenow'))!==value)meter.outerHTML=hungerMeter(value);
+  if(!busy&&game.querySelector('.idle-pet'))Motion.set(value>1?0:4);
 }
 setInterval(updateHunger,60000);
 function header(){
   const n=pets.filter((_,i)=>pending(i)).length;
-  return button('pets','a round eggicon','我的恐龙',img(HomeAssets.egg)+(n?div('count','',n):''));
+  return button('pets','a round eggicon','我的恐龙',img(HomeAssets.egg)+(n?div('count','',n):''))+hungerMeter();
 }
 function pantry(){
   const items=foods.map((name,i)=>{
@@ -327,6 +335,7 @@ function feed(i,source){
     ],{duration:465,fill:'forwards'});
   }
   delay(()=>{
+    updateHunger();
     game.querySelector('.pantry').outerHTML=pantry();
     positionFood();
   },470);
@@ -553,9 +562,10 @@ function enterLesson(k){
   const step=resume?.k===k?resume.step:state.steps[index]%3;
   movie(k,step);
 }
-// The player stays inside the game viewport. No browser fullscreen calls.
+// Keep a single player mounted when switching between framed and fullscreen views.
 let movieSession=null;
 function leaveMovie(){
+  MovieView.close();
   if(!movieSession)return;
   movieSession.dispose();
   movieSession=null;
@@ -568,11 +578,14 @@ function movie(k,step,playing=false){
   save();
   const back=button('map','round movie-nav movie-back','返回地图',icon('back',25));
   const skip=button('skip-video','round movie-nav movie-skip','跳过视频，进入学习',icon('back',25));
+  const expand=button('fullscreen','movie-expand','全屏播放',MovieView.symbol(false));
   const poster=button('watch','movie-poster','播放动画 '+episode.title,
     div('cover-label','',episode.title)+div('poster-play','',icon('play',44))+
     div('duration','',episode.time));
   const usePlayer=playing||nativeMovieStart;
-  show('movie',back+skip+div('movie-frame','',usePlayer?div('movie-screen',''):poster),c);
+  const box=div('movie-frame'+(episode.aspect==='4:3'?' movie-classic':''),'',
+    (usePlayer?div('movie-screen',''):poster)+expand);
+  show('movie',div('movie-stage','',div('movie-layer','',back+skip+box)),c);
   if(!usePlayer){
     const target=game.querySelector('.movie-poster');
     const src=videoCovers[episode.bvid];
@@ -588,6 +601,11 @@ function movie(k,step,playing=false){
     }
     return;
   }
+  playMovie(episode,k,step);
+}
+function playMovie(episode,k,step){
+  const poster=game.querySelector('.movie-poster');
+  if(poster)poster.outerHTML=div('movie-screen','');
   const screen=game.querySelector('.movie-screen');
   const finish=()=>{
     if(!screen.isConnected||movieSession?.screen!==screen)return;
@@ -758,7 +776,9 @@ game.addEventListener('click',event=>{
     case 'map':map();break;
     case 'chapter':map(i);break;
     case 'lesson':enterLesson(i);break;
-    case 'watch':case 'rewatch':movie(study.k,study.step,true);break;
+    case 'fullscreen':MovieView.toggle(el);break;
+    case 'watch':playMovie(episodes[lessonIndex(study.c,study.k)],study.k,study.step);break;
+    case 'rewatch':movie(study.k,study.step,true);break;
     case 'skip-video':learn(study.k,study.step);break;
     case 'again':cancelWordMic();speak(sample,true);break;
     case 'meaning':cancelWordMic();speak(phraseById(study.id)[1],false,'zh-CN');break;
@@ -769,6 +789,7 @@ game.addEventListener('click',event=>{
 });
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape'||frame.hasAttribute('inert')||game.matches('.hatching,.is-feeding'))return;
+  if(MovieView.close())return;
   const page=game.dataset.page;
   if(page==='learn'||page==='quiz'||page==='movie')map();
   else if(page!=='starter')home(0,false);
