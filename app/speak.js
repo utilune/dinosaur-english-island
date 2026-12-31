@@ -10,20 +10,17 @@ function prepareVoice(progress){
     packSource=URL.createObjectURL(data);
   });
 }
-// A single greeting from the course pack. Fetch its bytes even on phones
-// that defer HTMLAudioElement preloading until the first user gesture.
-let greetingURL='welcome.mp3';
-async function prepareGreeting(){
-  if(location.protocol==='file:')return;
-  const response=await fetch(greetingURL);
-  if(!response.ok)throw Error('Greeting unavailable');
-  const clip=await response.blob();
-  if(!clip.size)throw Error('Empty greeting');
-  greetingURL=URL.createObjectURL(clip);
+// Optional home-only speech is cached separately so it cannot block a lesson.
+let homeSource=homeVoiceURL,homeDownload;
+function prepareHomeVoice(){
+  if(HomeAssets.local)return;
+  homeDownload??=HomeAssets.blob(homeVoiceURL)
+    .then(data=>{homeSource=URL.createObjectURL(data)})
+    .catch(()=>{homeDownload=null});
 }
 function greet(){
   stopVoice();
-  if(playerVoice.getAttribute('src')!==greetingURL)playerVoice.src=greetingURL;
+  playerVoice.src='welcome.mp3';
   playerVoice.playbackRate=1;
   return playerVoice.play();
 }
@@ -39,17 +36,22 @@ function stopVoice() {
   playerVoice.pause();
   window.speechSynthesis?.cancel();
 }
-function speak(text, slow=false, lang='en-US') {
+function speak(text, slow=false, lang='en-US', {gate=false,onLine}={}) {
   stopVoice();
   const token=voiceRun;
-  const range=lang==='zh-CN' && typeof meaningSegments!=='undefined'
+  const extra=lang==='en-US'&&homeSpeech[text];
+  const source=extra?homeSource:packSource;
+  const range=extra?[extra.start,extra.end]:lang==='zh-CN' && typeof meaningSegments!=='undefined'
     ? meaningSegments[text]
     : lang==='en-US' && voiceSegments[samples[text]];
   function fallback() {
     if(token!==voiceRun) return;
     stopVoice();
     if(!window.speechSynthesis) return notify('请点喇叭再试');
-    const line=new SpeechSynthesisUtterance(text);
+    const line=new SpeechSynthesisUtterance(extra?.next?text+' '+extra.next:text);
+    if(extra?.next)line.onboundary=e=>{
+      if(run===voiceRun&&e.charIndex>text.length)onLine?.(extra.next);
+    };
     line.lang=lang;
     line.rate=slow ? 0.72 : 0.9;
     const run=voiceRun;
@@ -57,22 +59,29 @@ function speak(text, slow=false, lang='en-US') {
     line.onend=line.onerror=()=>{if(run===voiceRun)guideVoice(false)};
     speechSynthesis.speak(line);
   }
-  if(!range) return fallback();
+  if(!range)return gate?Promise.reject(new Error('Missing greeting')):fallback();
   const [start,end]=range;
-  playerVoice.onerror=fallback;
+  if(!gate)playerVoice.onerror=fallback;
   try {
-    if(playerVoice.getAttribute('src')!==packSource)playerVoice.src=packSource;
+    if(playerVoice.getAttribute('src')!==source)playerVoice.src=source;
     playerVoice.playbackRate=slow ? 0.76 : 1;
     playerVoice.currentTime=start;
-    playerVoice.play().then(()=>{
+    const started=playerVoice.play().then(()=>{
       if(token!==voiceRun) return;
       guideVoice(true);
       playerVoice.onended=stopVoice;
       voiceTimer=setInterval(()=>{
-        if(token===voiceRun && !playerVoice.seeking && playerVoice.currentTime>=end) stopVoice();
+        if(token!==voiceRun||playerVoice.seeking)return;
+        if(extra?.next&&onLine&&playerVoice.currentTime>=extra.change){
+          onLine(extra.next);
+          onLine=null;
+        }
+        if(playerVoice.currentTime>=end)stopVoice();
       },15);
-    }).catch(e=>{if(e.name!=='AbortError')fallback()});
-  } catch { fallback() }
+    });
+    if(gate)return started;
+    started.catch(e=>{if(e.name!=='AbortError')fallback()});
+  } catch (e) { if(gate)return Promise.reject(e);fallback() }
 }
 function stopMic(){
   clearTimeout(micTimer);

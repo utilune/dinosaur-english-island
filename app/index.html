@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#20899d">
 <title>恐龙英语岛</title>
-<link rel="icon" href="egg-icon.webp">
+<link rel="icon" href="egg-mint.webp">
 <link rel="preload" as="image" href="land-phone.webp" media="(max-width: 600px)">
 <link rel="preload" as="image" href="land0.webp" media="(width > 600px)">
 <meta name="pronunciation-guide" content="phones.js?v=da3898207344">
@@ -14,7 +14,7 @@
 #loading::before,#loading::after{content:"";position:absolute;bottom:-29%;height:55%;width:130%;border-radius:50%;background:linear-gradient(#83df9b,#2caf75);left:-54%;box-shadow:inset 0 6px #ffffff42}
 #loading::after{left:16%;bottom:-32%;background:linear-gradient(#c9f673,#79cd4a)}
 #loading section{position:relative;z-index:1;width:min(68vw,290px)}
-#loading img{display:block;margin:0 auto 14px;width:min(35vw,34vh,156px);aspect-ratio:1;filter:drop-shadow(0 7px 4px #23582a33)}
+#loading img{display:block;margin:0 auto 14px;width:min(35vw,34vh,156px);aspect-ratio:1;object-fit:contain;filter:drop-shadow(0 7px 4px #23582a33)}
 #loading [role=progressbar]{background:#175d58;border:4px solid #fffde7;border-radius:30px;padding:3px;box-shadow:0 4px #c99e50,0 7px 9px #15594930}
 #loading i{display:block;border-radius:20px;width:0;height:16px;background:linear-gradient(#fff799,#ffd635 45%,#ffab16);box-shadow:inset 0 2px #fff6af}
 #loading output{display:block;margin-top:14px;font-variant-numeric:tabular-nums;text-shadow:0 2px #fff}
@@ -30,7 +30,7 @@
 <body>
 <div id="loading">
   <section>
-    <img src="egg-icon.webp" alt="" fetchpriority="high">
+    <img src="egg-mint.webp" alt="" fetchpriority="high">
     <div role="progressbar" aria-label="加载中" aria-valuenow="0"><i></i></div>
     <output>0%</output>
     <nav hidden><button>重新加载</button></nav>
@@ -108,7 +108,7 @@
     button.textContent='▶ 进入';
     button.onclick=()=>{
       // Start playback inside the tap, before any promise or timer.
-      greet().catch(()=>{if(game.dataset.page==='home')speak('Hello!')});
+      HomeChat.welcome();
       enter();
     };
     nav.hidden=false;
@@ -127,7 +127,6 @@
         ...pictures.map(im=>im.decode())
       ];
       const returning=game.dataset.page==='home';
-      if(returning)tasks.push(prepareGreeting());
       if(game.querySelector('.actor'))tasks.push(Motion.ready().then(ok=>{
         if(!ok)throw Error('First pose unavailable');
       }));
@@ -146,24 +145,26 @@
       if(!returning)return enter();
       // Some embedded browsers leave play() pending until the first tap.
       const pending=setTimeout(tapToEnter,1200);
-      greet().then(enter,tapToEnter).finally(()=>clearTimeout(pending));
+      HomeChat.welcome(true).then(enter,tapToEnter).finally(()=>clearTimeout(pending));
     }catch{fail()}
   },{once:true});
 })();
 </script>
 <link rel="stylesheet" href="title-font.css?v=2">
-<link rel="stylesheet" href="style.css?v=38">
+<link rel="stylesheet" href="style.css?v=48">
 <div id="frame" inert><main id="game" aria-label="恐龙英语岛"></main></div>
 <div id="notice" role="status"></div>
 <script defer src="data.js?v=3"></script>
 <script defer src="art.js"></script>
 <script defer src="voice-pack.js?v=da3898207344"></script>
-<script defer src="drawing.js?v=6"></script>
-<script defer src="ready.js?v=1"></script>
-<script defer src="motion.js?v=5"></script>
+<script defer src="drawing.js?v=13"></script>
+<script defer src="ready.js?v=3"></script>
+<script defer src="motion.js?v=7"></script>
 <script defer src="pronounce.js?v=5"></script>
-<script defer src="speak.js?v=84a1e24768ac"></script>
+<script defer src="home-voice.js?v=78b995ae09e3"></script>
+<script defer src="speak.js?v=home-1"></script>
+<script defer src="home-chat.js?v=2"></script>
 <script defer src="episodes.js?v=10"></script>
 <script defer src="player.js?v=12"></script>
-<script defer src="game.js?v=34"></script>
+<script defer src="game.js?v=46"></script>
 </body></html>

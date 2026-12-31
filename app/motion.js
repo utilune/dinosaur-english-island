@@ -1,5 +1,5 @@
 'use strict';
-// One full-body animation on the stage. The album and path use still portraits.
+// One full-body animation on the stage, including the active stop on the map.
 // Unrelated actions never share a timeline. Only keep the current character decoded.
 const Motion=(()=>{
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -259,8 +259,8 @@ const Motion=(()=>{
     play(run);
   }
   function voice(active){
-    if(!current||!['talk','learn','quiz'].includes(document.querySelector('#game').dataset.page))return;
-    if(active)set(3);
+    if(!current||!['home','talk','learn','quiz'].includes(document.querySelector('#game').dataset.page))return;
+    if(active)set(fullness(current.id)<=1?4:3);
     else if(current.pose===3&&!current.release){
       if(!current.sheet||document.hidden)return set(0);
       const phase=current.last*(current.sheet.quick?3:1)/current.count;

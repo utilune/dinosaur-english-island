@@ -60,9 +60,10 @@ const HomeAssets=(()=>{
     return data;
   }
   const images=new Map();
-  let egg='egg-icon.webp';
+  const starterEgg=eggForLevel(1);
+  let egg=starterEgg;
   async function icon(){
-    if(!local&&egg==='egg-icon.webp')egg=URL.createObjectURL(await blob(egg));
+    if(!local&&egg===starterEgg)egg=URL.createObjectURL(await blob(egg));
     await image(egg);
   }
   function image(src){
@@ -74,6 +75,7 @@ const HomeAssets=(()=>{
     return images.get(src);
   }
   function prepare(id,report){
+    prepareHomeVoice();
     // A progress step is complete only after decoding or validation.
     const parts=[0,0,0,0,0,0,0];
     const update=(index,value)=>{
