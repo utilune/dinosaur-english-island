@@ -169,7 +169,7 @@ const SaveFiles=(()=>{
       switched=true;
       dialog.close();
       activeSlot=id;
-      state=next;
+      state=restorePractice(next);
       foodOffset=0;
       if(state.first)starter();
       else preparePartner(state.pet,()=>home());

@@ -137,7 +137,6 @@ body:has([data-page=talk]) #notice{bottom:40%;z-index:5}
 .word-prize{width:45px;height:45px;object-fit:contain}
 .word-hint{position:absolute;bottom:calc(100% + 7px);background:#124837f2;color:white;font-size:16px;padding:5px 12px;border-radius:18px;white-space:nowrap}
 .word-mic.listening{color:white;background:#d84b35;text-shadow:none;box-shadow:0 5px #a73327}
-.repeat-btn{width:66px;height:66px;color:white;background:linear-gradient(#53e2ca,#00a78c);box-shadow:0 5px #08775e,inset 0 -4px #058b76}
 .hungry{position:relative;overflow:hidden;width:100%;aspect-ratio:1}
 .hungry>img{position:absolute;width:400%;height:300%;max-width:none}
 .rating{display:flex;flex-direction:column;align-items:center;gap:7px;pointer-events:none;z-index:1}
@@ -148,11 +147,10 @@ body:has([data-page=talk]) #notice{bottom:40%;z-index:5}
 .star-food{gap:2px}
 .star-food img{width:46px;height:46px;object-fit:contain;filter:drop-shadow(0 3px 2px #46280966)}
 [data-page=learn]:has(.rating) .progress{display:none}
-[data-page=home] .rating{top:96px}
-[data-page=talk] .rating{top:26px;left:235px;flex-direction:row;gap:4px;width:max-content}
-#frame:not(.wide) [data-page=talk] .rating{top:81px;left:calc(298px + var(--extra-x))}
-#frame:not(.wide) [data-page=talk] .stars{gap:1px;padding:1px 4px}
-#frame:not(.wide) [data-page=talk] .stars svg{width:24px;height:24px}
+:is([data-page=home],[data-page=talk]) .rating{top:124px;width:max-content}
+:is([data-page=home],[data-page=talk]) .stars{gap:8px}
+:is([data-page=home],[data-page=talk]) .stars svg{width:55px;height:55px}
+[data-page=talk]:has(.rating) .bubble,[data-page=home]:has(.home-line) .rating{display:none}
 [data-page=talk] .bubble{min-height:78px}
 .home-line{top:106px;min-height:78px;z-index:1}
 .wide .home-line{max-width:264px}
@@ -200,10 +198,7 @@ body:has([data-page=talk]) #notice{bottom:40%;z-index:5}
 }
 .wide .bubble{top:328px!important;left:-42px;max-width:263px;gap:8px;padding:7px 12px}
 .wide .bubble:after{left:80%;transform:scaleX(-1)}
-.wide [data-page=home] .rating{left:-68px;top:364px}
-.wide [data-page=talk] .rating{left:-50px;top:442px}
-.wide [data-page=talk] .stars{gap:1px;padding:3px 8px 6px}
-.wide [data-page=talk] .stars svg{width:36px;height:36px}
+.wide :is([data-page=home],[data-page=talk]) .rating{left:-77px;top:357px}
 body:has(.wide [data-page=talk]) #notice{bottom:76%}
 .wide [data-page=learn] .rating{left:60px;top:232px;width:max-content;flex-direction:row;gap:9px}
 .wide [data-page=learn] .stars{padding:2px 10px 5px}

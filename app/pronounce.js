@@ -216,7 +216,7 @@ const Pronunciation=(()=>{
     let ctx,stream,input,node,closed=false,resolve;
     const ended=new Promise(done=>{resolve=done});
     const chunks=[];
-    let length=0,voiced=0,last=0,peak=0;
+    let length=0,voiced=0,last=0,peak=0,heard=false;
     function release(){
       stream?.getTracks().forEach(track=>track.stop());
       if(node){node.onaudioprocess=null;node.disconnect()}
@@ -255,6 +255,7 @@ const Pronunciation=(()=>{
     }catch{close('audio')}
     return {
       ended,
+      get heard(){return heard},
       cancel(){close('cancel');chunks.length=0},
       async finish(text,local=false){
         close();
@@ -267,6 +268,7 @@ const Pronunciation=(()=>{
         const pcm=resample(raw,ctx.sampleRate);
         const frames=features(pcm);
         if(!frames.length)return {silent:true};
+        heard=true;
         if(!load())await prepare();
         const guide=load();
         if(!guide)return null;

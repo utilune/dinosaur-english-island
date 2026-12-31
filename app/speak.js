@@ -81,7 +81,7 @@ function stopMic(){
   const prev=recognition;
   recognition=null;
   if(prev) {
-    prev.onresult=prev.onend=prev.onerror=null;
+    prev.onresult=prev.onend=prev.onerror=prev.onnomatch=null;
     prev.capture?.cancel();
     prev.capture=null;
     try{prev.abort()}catch{}
@@ -95,34 +95,48 @@ function normalize(text){
     .replace(/\b[0-9]\b/g,n=>['zero','one','two','three','four','five','six','seven','eight','nine'][n])
     .replace(/[^a-z ]/g,'').trim().replace(/ +/g,' ');
 }
-// Compare words in order. Recognition confidence alone cannot grade pronunciation.
-function gradeSpeech(target,result,audio){
-  const line=normalize(result?.transcript||'');
-  if(!line||audio?.silent)return null;
-  const words=normalize(target).split(' '),heard=line.split(' ');
-  const row=Array.from({length:heard.length+1},(_,i)=>i);
-  for(const word of words){
-    let diagonal=row[0]++;
+// Game similarity, not a calibrated probability. The alignment cost uses
+// 1 - cosine similarity plus timing penalties, averaged over the longer clip.
+function soundSimilarity(audio){
+  if(audio?.mismatch)return 0;
+  if(!Number.isFinite(audio?.distance))return null;
+  return Math.max(0,Math.min(100,100-100*audio.distance));
+}
+// Count matching words in order, so a partial sentence can earn credit.
+function wordSimilarity(target,line){
+  const expected=normalize(target).split(' '),spoken=line.split(' ');
+  const row=new Array(expected.length+1).fill(0);
+  for(const word of spoken){
+    let diagonal=0;
     for(let j=1;j<row.length;j++){
-      const before=row[j];
-      row[j]=Math.min(row[j]+1,row[j-1]+1,diagonal+(word!==heard[j-1]?1:0));
-      diagonal=before;
+      const previous=row[j];
+      row[j]=word===expected[j-1]?diagonal+1:Math.max(previous,row[j-1]);
+      diagonal=previous;
     }
   }
-  const coverage=1-row[heard.length]/Math.max(words.length,heard.length);
-  if(coverage<.5)return 0;
-  const confidence=result.confidence;
-  const sound=audio?.distance;
-  let stars=2;
-  if(Number.isFinite(sound)){
-    stars=sound<=.36?3:sound<=.53?2:1;
-    if(confidence>0 && confidence<.45 && sound>.28)stars=Math.min(stars,2);
-    if(audio.issue)stars=1;
-  }else if(confidence>0 && confidence<=1){
-    stars=confidence>=.55?2:1;
+  return 100*row[expected.length]/Math.max(expected.length,spoken.length);
+}
+function similarityStars(percent){
+  if(percent>=60)return 3;
+  if(percent>=30)return 2;
+  if(percent>=10)return 1;
+  return 0;
+}
+function gradeSpeech(target,result,audio){
+  if(audio?.silent)return null;
+  const transcript=result?.transcript?.trim()||'';
+  const sound=soundSimilarity(audio);
+  if(!transcript&&sound===null&&!audio?.heard)return null;
+  let similarity=sound??0;
+  if(transcript){
+    const words=wordSimilarity(target,normalize(transcript));
+    // Use recognition confidence only as a fallback without acoustic data.
+    const confidence=result.confidence;
+    const fallback=confidence>0&&confidence<=1?100*confidence:words;
+    similarity=Math.min(words,sound??fallback);
   }
-  // A missed word needs a retry even if the rest was spoken clearly.
-  return coverage===1?stars:1;
+  // Even below 10%, a detected attempt earns one encouragement star.
+  return Math.max(1,similarityStars(similarity));
 }
 // Return offsets in the displayed phrase. Never render recognized text.
 function practiceRange(target,result,audio){
@@ -156,10 +170,7 @@ function preferLocal(){
     !(window.SpeechRecognition||window.webkitSpeechRecognition));
 }
 function localStars(audio){
-  if(!audio||audio.silent||!Number.isFinite(audio.distance))return null;
-  if(audio.mismatch||audio.ratio<.4||audio.ratio>2.6||audio.distance>.60)return 0;
-  if(audio.issue||audio.ratio<.55||audio.ratio>2||audio.distance>.53)return 1;
-  return audio.distance<=.36?3:2;
+  return gradeSpeech('',null,audio);
 }
 function listen(text,onScore,onRetry){
   stopMic();stopVoice();
@@ -179,11 +190,13 @@ function listen(text,onScore,onRetry){
     if(!active())return;
     final=true;
     clearTimeout(micTimer);
-    const audio=rec.capture?await Promise.race([
+    let audio=rec.capture?await Promise.race([
       rec.capture.finish(text,local).catch(()=>null),
       new Promise(resolve=>setTimeout(()=>resolve(null),local?5000:1800))
     ]):null;
     if(rec!==recognition)return;
+    // A delayed or missing pronunciation guide must not erase a detected attempt.
+    if(!audio&&rec.capture?.heard)audio={heard:true};
     if(local&&!audio)return retry(Pronunciation.load()?'没听清，再试试':'示范音加载中，请重试',true);
     const stars=local?localStars(audio):gradeSpeech(text,result,audio);
     stopMic();
@@ -193,7 +206,7 @@ function listen(text,onScore,onRetry){
   function useRecording(){
     if(!active())return;
     local=true;
-    rec.onresult=rec.onerror=rec.onend=null;
+    rec.onresult=rec.onerror=rec.onend=rec.onnomatch=null;
     try{rec.abort?.()}catch{}
     if(!rec.capture?.ended)return retry('请用 Safari 或 Chrome 打开',true);
     rec.capture.ended.then(error=>{
@@ -203,14 +216,20 @@ function listen(text,onScore,onRetry){
       finish(null);
     });
   }
-  micTimer=setTimeout(()=>retry('请检查麦克风，再试试',true),12000);
+  micTimer=setTimeout(()=>{
+    if(!local&&active()&&rec.capture){
+      local=true;
+      return finish(null);
+    }
+    retry('请检查麦克风，再试试',true);
+  },12000);
   rec.capture=Pronunciation.capture();
   if(local)return useRecording();
   rec.lang='en-US';rec.continuous=false;rec.interimResults=false;rec.maxAlternatives=1;
   rec.onresult=e=>{
     if(!active()||local)return;
     const result=e.results?.[0]?.[0];
-    if(!result?.transcript)return retry('没听清，再试试');
+    if(!result?.transcript?.trim())return noTranscript();
     return finish(result);
   };
   rec.onerror=e=>{
@@ -219,8 +238,13 @@ function listen(text,onScore,onRetry){
       serviceBlocked=true;
       return useRecording();
     }
-    retry('没听清，再试试');
+    noTranscript();
   };
-  rec.onend=()=>{if(active()&&!local)retry('没听清，再试试')};
+  function noTranscript(){
+    if(!active()||local)return;
+    if(rec.capture?.ended)return useRecording();
+    retry('没听清，再试试');
+  }
+  rec.onnomatch=rec.onend=noTranscript;
   try{rec.start()}catch{serviceBlocked=true;useRecording()}
 }

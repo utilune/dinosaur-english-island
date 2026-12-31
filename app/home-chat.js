@@ -5,6 +5,40 @@ const HomeChat=(()=>{
   const full=["I'm full.",'My tummy is full.',"I'm full, thank you!",'No more, thanks!','That was yummy!'];
   const taste=["It's yummy!",'Thank you!','I like it.'];
   const foodLines=['I love apples!','I like meat!','I like leaves!','I love carrots!','I like fish!','I love bananas!'];
+  // Same order as foods and state.bag. Keep the requested food stable through retries.
+  const requests=[
+    ['An apple, please!','Can I have an apple?'],
+    ['Some meat, please!','Can I have some meat?'],
+    ['Some leaves, please!','Can I have some leaves?'],
+    ['A carrot, please!','Can I have a carrot?'],
+    ['Some fish, please!','Can I have some fish?'],
+    ['A banana, please!','Can I have a banana?']
+  ];
+  const dislike="I don't like it.";
+  let order=null;
+  function wanted(){
+    if(order&&(order.slot!==activeSlot||order.pet!==state.pet||fullness()>1||
+      (!state.bag[order.id]&&totalFood()>0)))order=null;
+    return order?.id;
+  }
+  function askFood(gate=false){
+    if(wanted()===undefined){
+      const choices=foods.map((_,id)=>id).filter(id=>state.bag[id]);
+      const id=choices.length?choices[Math.floor(Math.random()*choices.length)]:Math.floor(Math.random()*foods.length);
+      order={slot:activeSlot,pet:state.pet,id,text:pick(requests[id])};
+    }
+    return say(order.text,gate);
+  }
+  function accepts(id){
+    const target=wanted();
+    if(target===undefined||target===id){
+      order=null;
+      return true;
+    }
+    if(game.dataset.page!=='home')home(0,false);
+    say(dislike);
+    return false;
+  }
   const greetings={morning:'Good morning!',afternoon:'Good afternoon!',evening:'Good evening!',night:'Good night!'};
   const chat={
     morning:['Did you sleep well?','Time to get up!','How are you?', 'Are you ready?', "Let's play!"],
@@ -15,7 +49,7 @@ const HomeChat=(()=>{
   const touch=['That tickles!','Give me a hug!','High five!',"I'm happy.",'I love you.',"It's fun!",'I missed you!',"You're my friend!"];
   const sleepyTouch=['Give me a hug!',"I'm sleepy.",'I love you.',"You're my friend!",'Sweet dreams!'];
   const daypart=(hour=new Date().getHours())=>hour<5||hour>=19?'night':hour<12?'morning':hour<17?'afternoon':'evening';
-  let bubble,hideTimer,idleTimer,lastLine,period,hungryPet=null;
+  let bubble,hideTimer,idleTimer,lastLine,period;
   // Use each phrase in a situation once before starting another round.
   const rounds=new Map();
   function pick(lines){
@@ -45,7 +79,7 @@ const HomeChat=(()=>{
     idleTimer=setTimeout(()=>{
       if(!available())return;
       const part=daypart(),low=fullness()<=1;
-      if(low&&hungryPet!==state.pet)return say(pick(hungry));
+      if(low)return askFood();
       if(part!==period){
         period=part;
         return say(greetings[part]);
@@ -56,7 +90,6 @@ const HomeChat=(()=>{
   function say(text,gate=false){
     clear();
     lastLine=text;
-    if(hungry.includes(text))hungryPet=state.pet;
     const button=document.createElement('button');
     button.type='button';
     button.className='mid panel bubble row home-line';
@@ -70,6 +103,13 @@ const HomeChat=(()=>{
     const result=speak(text,false,'en-US',{gate});
     const started=()=>{
       if(button!==bubble)return;
+      if(text===order?.text)return;
+      if(hungry.includes(text)||text===dislike){
+        hideTimer=setTimeout(()=>{
+          if(available()&&fullness()<=1)askFood();
+        },2200);
+        return;
+      }
       hideTimer=setTimeout(()=>{button.remove();bubble=null},5700);
       schedule();
     };
@@ -78,26 +118,27 @@ const HomeChat=(()=>{
   }
   function welcome(gate=false){
     period=daypart();
+    if(wanted()!==undefined)return askFood(gate);
     return say(fullness()<=1?pick(hungry):greetings[period],gate);
   }
   function fed(foodId){
-    hungryPet=null;
+    order=null;
     if(fullness()===5)return say(pick(full));
     const food=foodLines[foodId];
     say(food&&food!==lastLine&&Math.random()<.5?food:pick(taste));
   }
   function pat(){
-    if(fullness()<=1)return say(pick(hungry));
+    if(fullness()<=1)return askFood();
     say(pick(daypart()==='night'?sleepyTouch:touch));
   }
   function resume(){
     if(!available())return;
-    if(period!==daypart()||(hungryPet!==state.pet&&fullness()<=1))welcome();
+    if(period!==daypart()||fullness()<=1)welcome();
     else schedule();
   }
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden)clear();
     else resume();
   });
-  return {clear,schedule,welcome,pat,fed,resume,replay:()=>{if(bubble)say(lastLine)}};
+  return {clear,schedule,welcome,pat,fed,resume,wanted,accepts,replay:()=>{if(bubble)say(lastLine)}};
 })();

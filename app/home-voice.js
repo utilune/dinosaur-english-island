@@ -1,5 +1,5 @@
 // Additional spoken lines. The course and pronunciation packs stay independent.
-const homeVoiceURL='home-voice.mp3?v=b579c5757791';
+const homeVoiceURL='home-voice.mp3?v=1c4cc5b28e5a';
 const homeSpeech={
   "Good evening!": {
     "start": 0.3,
@@ -120,5 +120,53 @@ const homeSpeech={
   "You're my friend!": {
     "start": 44.30646,
     "end": 45.54079
+  },
+  "An apple, please!": {
+    "start": 45.84079,
+    "end": 47.27083
+  },
+  "Some meat, please!": {
+    "start": 47.57083,
+    "end": 49.00792
+  },
+  "Some leaves, please!": {
+    "start": 49.30792,
+    "end": 50.975
+  },
+  "A carrot, please!": {
+    "start": 51.275,
+    "end": 52.72238
+  },
+  "Some fish, please!": {
+    "start": 53.02238,
+    "end": 54.54554
+  },
+  "A banana, please!": {
+    "start": 54.84554,
+    "end": 56.26267
+  },
+  "Can I have an apple?": {
+    "start": 56.56267,
+    "end": 57.82821
+  },
+  "Can I have some meat?": {
+    "start": 58.12821,
+    "end": 59.61258
+  },
+  "Can I have some leaves?": {
+    "start": 59.91258,
+    "end": 61.34867
+  },
+  "Can I have a carrot?": {
+    "start": 61.64867,
+    "end": 62.91392
+  },
+  "Can I have some fish?": {
+    "start": 63.21392,
+    "end": 64.64263
+  },
+  "Can I have a banana?": {
+    "start": 64.94263,
+    "end": 66.2955
   }
 };

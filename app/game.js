@@ -44,6 +44,29 @@ function openChapter(){
 const passed=c=>state.tests[c].length===5;
 const done=(c,k)=>state.steps[lessonIndex(c,k)]===3;
 const pending=id=>id>0 && passed(id-1) && !state.owned.includes(id);
+const maxAttempts=2;
+function deferPractice(data,id){
+  delete data.misses[id];
+  const text=phraseById(id)[0];
+  data.review=data.review.filter(other=>phraseById(other)[0]!==text);
+  data.review.push(id);
+}
+// Old saves could still be waiting for a third attempt.
+function restorePractice(data){
+  for(const [id,count] of Object.entries(data.misses)){
+    if(count<maxAttempts)continue;
+    const card=Number(id),c=Math.floor(card/15),resume=data.resume[c];
+    deferPractice(data,card);
+    if(resume?.mode==='learn'&&lessonIndex(c,resume.k)*3+resume.step===card){
+      finishCard(data,{...resume,c,id:card});
+    }
+  }
+  return data;
+}
+function phraseById(id){
+  const {focus,words}=lessons[Math.floor(id/3)];
+  return [focus,...words][id%3];
+}
 function newState(){
   return {first:true,pet:0,owned:[0],bag:foods.map(()=>0),chapter:0,
     fullness:{},wordRewards:{},misses:{},review:[],steps:times(50,()=>0),tests:times(10,()=>[]),recent:[],resume:{},cursor:0};
@@ -59,7 +82,7 @@ function readState(){
       for(const position of Object.values(current.resume||{})){
         if(position.k===3 && position.step>=3){position.k=4;position.step-=3}
       }
-      return {...fresh,...current};
+      return restorePractice({...fresh,...current});
     }
     if(activeSlot!==1)return fresh;
     const old=JSON.parse(localStorage.getItem('skyenglish.v1'));
@@ -291,6 +314,7 @@ function positionFood(earned){
   strip.addEventListener('scroll',()=>{if(strip.isConnected)foodEdges(strip)},{passive:true});
 }
 function home(pose=0,auto=true,earned,stars){
+  const fromPractice=game.dataset.page==='talk';
   if(game.dataset.page==='pair'&&!Motion.prepared(state.pet))
     return preparePartner(state.pet,()=>home(pose,auto,earned,stars));
   invite=null;
@@ -303,20 +327,21 @@ function home(pose=0,auto=true,earned,stars){
   positionFood(earned);
   if(stars){
     if(stars===3)celebrate();
-    delay(()=>{game.querySelector('.rating')?.remove();updateHunger()},2700);
+    delay(()=>{game.querySelector('.rating')?.remove();updateHunger();HomeChat.resume()},2700);
   }
   if(!happy&&!document.getElementById('loading')){
-    if(auto&&!stars)HomeChat.resume();
+    if(!stars&&(auto||fromPractice))HomeChat.resume();
     else HomeChat.schedule();
   }
 }
 function pat(){
+  if(fullness()<=1)return HomeChat.pat();
   home(1,false);
   delay(()=>{home(0,false);HomeChat.pat()},reduced.matches?480:Motion.duration[1]+20);
 }
 function feed(i,source){
   const target=game.querySelector('.actor');
-  if(!target||busy||!state.bag[i])return;
+  if(!target||busy||!state.bag[i]||!HomeChat.accepts(i))return;
   timers.forEach(clearTimeout);timers=[];
   HomeChat.clear();
   stopVoice();stopMic();
@@ -355,10 +380,6 @@ function feed(i,source){
   delay(()=>{home(1,false);delay(()=>{home(0,false);HomeChat.fed(i)},1250)},reduced.matches?280:Motion.duration[2]+40);
 }
 
-const phraseById=id=>{
-  const {focus,words}=lessons[Math.floor(id/3)];
-  return [focus,...words][id%3];
-};
 function followButton(text,mode='',homePractice=false){
   const listening=mode==='listening';
   const label=listening?'在听':mode==='retry'?'再读':'跟读';
@@ -379,12 +400,8 @@ function recordPractice(id,stars){
     return true;
   }
   state.misses[id]=(state.misses[id]||0)+1;
-  const later=state.misses[id]>=3;
-  if(later){
-    delete state.misses[id];
-    state.review=state.review.filter(other=>phraseById(other)[0]!==text);
-    state.review.push(id);
-  }
+  const later=state.misses[id]>=maxAttempts;
+  if(later)deferPractice(state,id);
   save();
   return later;
 }
@@ -435,7 +452,7 @@ function microphone(){
   timers.forEach(clearTimeout);timers=[];
   stopVoice();
   if(!Pronunciation.canRecord()&&!(window.SpeechRecognition||window.webkitSpeechRecognition)){
-    if(lesson)return wordActions('unavailable','请用 Safari 或 Chrome 打开');
+    if(lesson)return wordActions('retry','请用 Safari 或 Chrome 打开');
     home(0,false);notify('请用 Safari 或 Chrome 打开');return;
   }
   if(!consent){
@@ -472,7 +489,13 @@ function microphone(){
         delay(()=>home(0,false),3000);
         return;
       }
-      setFollow('retry');speak(text,true);dismissSoon();return;
+      setFollow('retry');dismissSoon();
+      // The feedback and replay bubble share the space above the dinosaur.
+      delay(()=>{
+        game.querySelector('.rating')?.remove();
+        speak(text,true);
+      },1400);
+      return;
     }
     home(0,false,earned,stars);
   },msg=>{
@@ -623,19 +646,7 @@ function wordActions(mode='',message='',stars,foodId){
   if(!area)return;
   game.querySelector('.rating')?.remove();
   if(stars!==undefined)game.insertAdjacentHTML('beforeend',rating(stars,foodId));
-  const index=lessonIndex(study.c,study.k);
-  const canAdvance=!(state.misses[study.id]>0) &&
-    (study.step!==0||state.wordRewards[index]!==undefined||state.review.includes(study.id)||state.steps[index]>0);
-  const next=button('advance','row mainbtn','下一步','下一步'+icon('go',31));
-  let action;
-  if(mode==='unavailable')action=next;
-  else if(mode==='listening')action=followButton(sample,mode);
-  else if(canAdvance && mode!=='retry' && mode!=='error'){
-    action=button('mic','round word-mic repeat-btn','跟读 '+sample,icon('mic',29))+next;
-  }else{
-    action=followButton(sample,mode);
-    if(canAdvance||mode==='blocked')action+=button('advance','round','继续学习',icon('go',25));
-  }
+  const action=mode==='complete'?'':followButton(sample,mode);
   area.innerHTML=(message?div('word-hint','',message):'')+action;
 }
 function celebrate(){
@@ -647,18 +658,23 @@ function repeatWord(){
   wordActions('listening');
   listen(sample,(stars,range)=>{
     const proceed=recordPractice(study.id,stars);
-    const foodId=stars?giveFood(stars):null;
+    const foodId=giveFood(stars);
     highlightPractice(sample,range);
-    if(stars<2){
-      wordActions(proceed?'deferred':'retry','',stars,foodId);
+    if(!proceed){
+      wordActions('retry','',stars,foodId);
       speak(sample,true);
       return;
     }
-    if(study.step===0){state.wordRewards[index]=foodId;save()}
+    if(study.step===0&&stars>=2)state.wordRewards[index]=foodId;
+    const {k,step}=study;
+    finishCard(state,study);
+    save();
     stopVoice();
     if(stars===3)celebrate();
-    wordActions('success','',stars,foodId);
-  },(msg,unavailable)=>wordActions(unavailable?'blocked':'error',msg));
+    wordActions('complete','',stars,foodId);
+    game.querySelector('[data-do=rewatch]').disabled=true;
+    delay(()=>step<2?learn(k,step+1):map(),1600);
+  },msg=>wordActions('retry',msg));
 }
 function cancelWordMic(){
   if(!game.querySelector('.word-mic.listening'))return;
@@ -678,14 +694,13 @@ function learn(k,step){
   wordActions();
   speak(sample);
 }
-function advance(){
-  const {id,c,k,step}=study;
+function finishCard(data,{id,c,k,step}){
   const i=Math.floor(id/3);
-  state.steps[i]=Math.max(state.steps[i],id%3+1);
-  state.recent=state.recent.filter(r=>r!==id);
-  state.recent.push(id);
-  if(step+1<3)learn(k,step+1);
-  else{delete state.resume[c];save();map()}
+  data.steps[i]=Math.max(data.steps[i],step+1);
+  data.recent=data.recent.filter(r=>r!==id);
+  data.recent.push(id);
+  if(step<2)data.resume[c]={k,step:step+1,mode:'learn',episode:i};
+  else delete data.resume[c];
 }
 function randomOrder(items){
   const a=[...items];
@@ -766,14 +781,14 @@ game.addEventListener('click',event=>{
     case 'pet-map':map(openChapter());break;
     case 'hatch':hatch(i);break;
     case 'pat':pat();break;
-    case 'earn-food':talk(Math.floor(Math.random()*foods.length));break;
+    case 'earn-food':talk((totalFood()===0?HomeChat.wanted():undefined)??Math.floor(Math.random()*foods.length));break;
     case 'choose':if(state.bag[i])feed(i,el);else talk(i);break;
     case 'replay-chat':HomeChat.replay();break;
     case 'mic':microphone();break;
     case 'later':
       if(game.dataset.page==='learn'){
         game.querySelector('#permission').remove();
-        wordActions('unavailable');
+        wordActions();
       }else home(0,false);
       break;
     case 'agree':consent=true;game.querySelector('#permission').remove();microphone();break;
@@ -789,7 +804,6 @@ game.addEventListener('click',event=>{
     case 'skip-video':learn(study.k,study.step);break;
     case 'again':cancelWordMic();speak(sample,true);break;
     case 'meaning':cancelWordMic();speak(phraseById(study.id)[1],false,'zh-CN');break;
-    case 'advance':advance();break;
     case 'exam':exam();break;
     case 'pick':answer(i);break;
   }
