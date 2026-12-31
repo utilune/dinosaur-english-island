@@ -1,19 +1,35 @@
 'use strict';
 // Companion speech never creates a practice card or changes lesson progress.
 const HomeChat=(()=>{
-  const hungry="I'm hungry.", full="I'm full.";
+  const hungry=["I'm hungry.",'Can I have a snack?','Can you feed me?', "Let's eat!", "I'm so hungry!"];
+  const full=["I'm full.",'My tummy is full.',"I'm full, thank you!",'No more, thanks!','That was yummy!'];
+  const taste=["It's yummy!",'Thank you!','I like it.'];
+  const foodLines=['I love apples!','I like meat!','I like leaves!','I love carrots!','I like fish!','I love bananas!'];
   const greetings={morning:'Good morning!',afternoon:'Good afternoon!',evening:'Good evening!',night:'Good night!'};
-  const rhymes={
-    morning:['Rise and shine, sleepyhead!','One, two, touch your shoe!'],
-    afternoon:['Tap, tap, tiny feet!','Peekaboo! I see you!','One, two, touch your shoe!'],
-    evening:['Peekaboo! I see you!','Tap, tap, tiny feet!'],
-    night:['Little star, soft and bright.']
+  const chat={
+    morning:['Did you sleep well?','Time to get up!','How are you?', 'Are you ready?', "Let's play!"],
+    afternoon:["Let's play!",'Can you jump?','Can you clap?','How are you?', 'Hello, my friend!'],
+    evening:['How was your day?', "Let's read a book!",'How are you?', 'Hello, my friend!'],
+    night:["I'm sleepy.",'Sweet dreams!', 'Sleep well!', 'See you tomorrow!', 'I love you.']
   };
+  const touch=['That tickles!','Give me a hug!','High five!',"I'm happy.",'I love you.',"It's fun!",'I missed you!',"You're my friend!"];
+  const sleepyTouch=['Give me a hug!',"I'm sleepy.",'I love you.',"You're my friend!",'Sweet dreams!'];
   const daypart=(hour=new Date().getHours())=>hour<5||hour>=19?'night':hour<12?'morning':hour<17?'afternoon':'evening';
-  let bubble,hideTimer,idleTimer,lastLine,lastRhyme,period,hungryPet=null,turn=0;
-  function pick(lines,previous=lastLine){
-    const choices=lines.filter(line=>line!==previous);
-    return choices.length?choices[Math.floor(Math.random()*choices.length)]:lines[0];
+  let bubble,hideTimer,idleTimer,lastLine,period,hungryPet=null;
+  // Use each phrase in a situation once before starting another round.
+  const rounds=new Map();
+  function pick(lines){
+    const round=rounds.get(lines)||{};
+    if(!round.left?.length)round.left=lines.slice();
+    let options=round.left.filter(line=>line!==lastLine&&line!==round.last);
+    if(!options.length){
+      round.left=lines.slice();
+      options=round.left.filter(line=>line!==lastLine&&line!==round.last);
+    }
+    round.last=options[Math.floor(Math.random()*options.length)];
+    round.left.splice(round.left.indexOf(round.last),1);
+    rounds.set(lines,round);
+    return round.last;
   }
   function clear(){
     clearTimeout(hideTimer);
@@ -29,41 +45,32 @@ const HomeChat=(()=>{
     idleTimer=setTimeout(()=>{
       if(!available())return;
       const part=daypart(),low=fullness()<=1;
-      if(low&&hungryPet!==state.pet)return say(hungry);
+      if(low&&hungryPet!==state.pet)return say(pick(hungry));
       if(part!==period){
         period=part;
         return say(greetings[part]);
       }
-      // Alternate quiet moments, ordinary chatter and a short two-line rhyme.
-      if(turn++%2===0){
-        lastRhyme=pick(rhymes[part],lastRhyme);
-        return say(lastRhyme);
-      }
-      say(pick(part==='night'?['Sweet dreams!','I love you.']:
-        ['How are you?','Hello, my friend!','Are you ready?']));
+      say(pick(chat[part]));
     },ms);
   }
   function say(text,gate=false){
     clear();
     lastLine=text;
-    if(text===hungry)hungryPet=state.pet;
+    if(hungry.includes(text))hungryPet=state.pet;
     const button=document.createElement('button');
     button.type='button';
     button.className='mid panel bubble row home-line';
     button.dataset.do='replay-chat';
     button.innerHTML=div('speak','',icon('sound',28))+'<span class="speech-text" lang="en"></span>';
-    const showLine=line=>{
-      button.querySelector('.speech-text').textContent=line;
-      button.setAttribute('aria-label','再听一次 '+line);
-      button.style.fontSize=(line.length>25?19:line.length>18?21:line.length>13?23:line.length>10?27:32)+'px';
-    };
-    showLine(text);
+    button.querySelector('.speech-text').textContent=text;
+    button.setAttribute('aria-label','再听一次 '+text);
+    button.style.fontSize=(text.length>18?21:text.length>13?23:text.length>10?27:32)+'px';
     bubble=button;
     game.append(button);
-    const result=speak(text,false,'en-US',{gate,onLine:showLine});
+    const result=speak(text,false,'en-US',{gate});
     const started=()=>{
       if(button!==bubble)return;
-      hideTimer=setTimeout(()=>{button.remove();bubble=null},homeSpeech[text]?.next?9500:5700);
+      hideTimer=setTimeout(()=>{button.remove();bubble=null},5700);
       schedule();
     };
     if(gate)return result.then(started);
@@ -71,16 +78,17 @@ const HomeChat=(()=>{
   }
   function welcome(gate=false){
     period=daypart();
-    return say(fullness()<=1?hungry:greetings[period],gate);
+    return say(fullness()<=1?pick(hungry):greetings[period],gate);
   }
-  function fed(){
+  function fed(foodId){
     hungryPet=null;
-    say(fullness()===5?full:pick(["It's yummy!",'Thank you!','I like it.']));
+    if(fullness()===5)return say(pick(full));
+    const food=foodLines[foodId];
+    say(food&&food!==lastLine&&Math.random()<.5?food:pick(taste));
   }
   function pat(){
-    if(fullness()<=1)return say(hungry);
-    say(pick(daypart()==='night'?['I love you.','Sweet dreams!',"I'm sleepy."]:
-      ["I'm happy.",'I love you.',"It's fun!",'Hello, my friend!','How are you?']));
+    if(fullness()<=1)return say(pick(hungry));
+    say(pick(daypart()==='night'?sleepyTouch:touch));
   }
   function resume(){
     if(!available())return;

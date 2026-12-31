@@ -36,7 +36,7 @@ function stopVoice() {
   playerVoice.pause();
   window.speechSynthesis?.cancel();
 }
-function speak(text, slow=false, lang='en-US', {gate=false,onLine}={}) {
+function speak(text, slow=false, lang='en-US', {gate=false}={}) {
   stopVoice();
   const token=voiceRun;
   const extra=lang==='en-US'&&homeSpeech[text];
@@ -48,10 +48,7 @@ function speak(text, slow=false, lang='en-US', {gate=false,onLine}={}) {
     if(token!==voiceRun) return;
     stopVoice();
     if(!window.speechSynthesis) return notify('请点喇叭再试');
-    const line=new SpeechSynthesisUtterance(extra?.next?text+' '+extra.next:text);
-    if(extra?.next)line.onboundary=e=>{
-      if(run===voiceRun&&e.charIndex>text.length)onLine?.(extra.next);
-    };
+    const line=new SpeechSynthesisUtterance(text);
     line.lang=lang;
     line.rate=slow ? 0.72 : 0.9;
     const run=voiceRun;
@@ -72,10 +69,6 @@ function speak(text, slow=false, lang='en-US', {gate=false,onLine}={}) {
       playerVoice.onended=stopVoice;
       voiceTimer=setInterval(()=>{
         if(token!==voiceRun||playerVoice.seeking)return;
-        if(extra?.next&&onLine&&playerVoice.currentTime>=extra.change){
-          onLine(extra.next);
-          onLine=null;
-        }
         if(playerVoice.currentTime>=end)stopVoice();
       },15);
     });

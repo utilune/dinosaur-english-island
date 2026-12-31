@@ -341,7 +341,7 @@ function feed(i,source){
     game.querySelector('.pantry').outerHTML=pantry();
     positionFood();
   },470);
-  delay(()=>{home(1,false);delay(()=>{home(0,false);HomeChat.fed()},1250)},reduced.matches?280:Motion.duration[2]+40);
+  delay(()=>{home(1,false);delay(()=>{home(0,false);HomeChat.fed(i)},1250)},reduced.matches?280:Motion.duration[2]+40);
 }
 
 const phraseById=id=>{
