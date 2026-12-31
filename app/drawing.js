@@ -1,5 +1,6 @@
 'use strict';
 const icons={
+gear:'<g fill="currentColor">'+Array.from({length:8},(_,i)=>'<rect x="13" y="1" width="6" height="8" rx="1.6" transform="rotate('+45*i+' 16 16)"/>').join('')+'<circle cx="16" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="6"/></g>',
 map:`<g stroke-linejoin="round" stroke-linecap="round">
   <path d="M4 10l8-3 8 3 8-3 3 19-10 3-10-3-10 3z" fill="#ffdc73" stroke="#9c5d22" stroke-width="1.4"/>
   <path d="M5 11l7-2-1 15-8 2zm15 1 7-3 2 15-8 3z" fill="#80c951"/>

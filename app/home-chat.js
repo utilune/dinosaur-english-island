@@ -38,7 +38,7 @@ const HomeChat=(()=>{
     bubble=null;
   }
   function available(){
-    return game.dataset.page==='home'&&!busy&&!document.hidden&&!document.getElementById('loading');
+    return game.dataset.page==='home'&&!busy&&!document.hidden&&!document.querySelector('#loading,dialog[open]');
   }
   function schedule(ms=60000){
     clearTimeout(idleTimer);

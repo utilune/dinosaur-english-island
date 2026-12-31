@@ -1,6 +1,8 @@
 'use strict';
 const game=document.querySelector('#game'), frame=document.querySelector('#frame');
 const key='skyenglish.ten.v1';
+const slotKey=id=>id===1?key:key+'.slot.'+id;
+let activeSlot=1;
 const dragon=(id,pose=0)=>'pet'+id+'-'+pose+'.webp';
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 // Each hatch gets a fresh playback URL. Fetch the light only on the first tap.
@@ -42,11 +44,16 @@ function openChapter(){
 const passed=c=>state.tests[c].length===5;
 const done=(c,k)=>state.steps[lessonIndex(c,k)]===3;
 const pending=id=>id>0 && passed(id-1) && !state.owned.includes(id);
-function readState(){
-  const fresh={first:true,pet:0,owned:[0],bag:foods.map(()=>0),chapter:0,
+function newState(){
+  return {first:true,pet:0,owned:[0],bag:foods.map(()=>0),chapter:0,
     fullness:{},wordRewards:{},misses:{},review:[],steps:times(50,()=>0),tests:times(10,()=>[]),recent:[],resume:{},cursor:0};
+}
+function readState(){
+  const fresh=newState();
   try{
-    const current=JSON.parse(localStorage.getItem(key));
+    const selected=Number(localStorage.getItem(key+'.active'));
+    if(Number.isSafeInteger(selected)&&selected>1&&localStorage.getItem(slotKey(selected)))activeSlot=selected;
+    const current=JSON.parse(localStorage.getItem(slotKey(activeSlot)));
     if(current && current.steps?.length===50 && current.tests?.length===10 && current.bag?.length===6){
       // The previous fourth stop contained two sets of three practice cards.
       for(const position of Object.values(current.resume||{})){
@@ -54,6 +61,7 @@ function readState(){
       }
       return {...fresh,...current};
     }
+    if(activeSlot!==1)return fresh;
     const old=JSON.parse(localStorage.getItem('skyenglish.v1'));
     if(!old)return fresh;
     const island=old.island||{};
@@ -81,9 +89,9 @@ function notify(msg){
   clearTimeout(noticeTimer);el.textContent=msg;
   noticeTimer=setTimeout(()=>el.textContent='',2400);
 }
-const state=readState();
+let state=readState();
 function save(){
-  try{localStorage.setItem(key,JSON.stringify(state))}
+  try{state.savedAt=Date.now();localStorage.setItem(slotKey(activeSlot),JSON.stringify(state))}
   catch{notify('浏览器无法保存进度')}
 }
 let timers=[], busy=false, invite=null;
@@ -160,8 +168,11 @@ function show(page,content,bg=0){
   Motion.mount();
   document.body.scrollTop=0;
 }
+function settingsButton(){
+  return button('settings','a round settings-icon','设置',icon('gear',33));
+}
 function starter(){
-  show('starter',startEgg(313)+button('first','mid egg-hit','孵化第一只恐龙','','top:294px'));
+  show('starter',startEgg(313)+button('first','mid egg-hit','孵化第一只恐龙','','top:294px')+settingsButton());
 }
 function revealEgg(id,done){
   if(reduced.matches)return done();
@@ -284,7 +295,7 @@ function home(pose=0,auto=true,earned,stars){
     return preparePartner(state.pet,()=>home(pose,auto,earned,stars));
   invite=null;
   const happy=pose===1;
-  show('home',header()+sh(506,237)+
+  show('home',header()+settingsButton()+sh(506,237)+
     button('pat',happy?'a':'a idle-pet','摸摸'+pets[state.pet].name,happy?Motion.markup(state.pet,1):idlePet(),'top:214px;left:26px;width:348px')+
     pantry()+
     button('earn-food','mid row mainbtn','获得食物','获得食物')+
@@ -746,6 +757,7 @@ game.addEventListener('click',event=>{
     case 'first':hatchFirst();break;
     case 'home':home();break;
     case 'pets':collection();break;
+    case 'settings':SaveFiles.open();break;
     case 'pet':if(state.owned.includes(i)){
       const choose=()=>{state.pet=i;save();home()};
       if(Motion.prepared(i))choose();
@@ -783,7 +795,7 @@ game.addEventListener('click',event=>{
   }
 });
 document.addEventListener('keydown',e=>{
-  if(e.key!=='Escape'||frame.hasAttribute('inert')||game.matches('.hatching,.is-feeding'))return;
+  if(e.key!=='Escape'||document.querySelector('dialog[open]')||frame.hasAttribute('inert')||game.matches('.hatching,.is-feeding'))return;
   if(MovieView.close())return;
   const page=game.dataset.page;
   if(page==='learn'||page==='quiz'||page==='movie')map();
