@@ -21,7 +21,6 @@
 #loading nav{position:absolute;top:100%;left:0;width:100%;padding-top:14px;box-sizing:border-box}
 #loading button{border:3px solid ivory;border-radius:30px;background:#14775b;padding:9px 15px;font:bold 16px system-ui;color:white;box-shadow:0 4px #0e5645;cursor:pointer}
 
-#loading button.enter{background:linear-gradient(#fff697,#ffbd0d);color:#683800;box-shadow:0 4px #d67819;font-size:21px;padding:9px 28px}
 @media(max-height:350px){#loading img{width:23vh}}
 @media(prefers-reduced-motion:no-preference){#loading img{animation:nestRock 1.6s ease-in-out infinite;transform-origin:50% 90%}}
 @keyframes nestRock{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
@@ -43,14 +42,7 @@
   let failed=false,scripts=0;
   const retry=()=>{nav.hidden=false};
   let hint=setTimeout(retry,15000);
-  function resetButton(){
-    const button=nav.querySelector('button');
-    button.className='';
-    button.textContent='重新加载';
-    button.onclick=()=>location.reload();
-    nav.hidden=true;
-  }
-  resetButton();
+  nav.querySelector('button').onclick=()=>location.reload();
   function fail(){
     if(failed)return;
     failed=true;
@@ -80,7 +72,7 @@
   // Reuse the same cover when a child hatches or selects a new partner.
   window.preparePartner=async(id,done)=>{
     if(screen.isConnected)return;
-    resetButton();
+    nav.hidden=true;
     document.getElementById('frame').setAttribute('inert','');
     document.body.prepend(screen);
     progress(0);
@@ -101,22 +93,11 @@
     document.getElementById('frame').removeAttribute('inert');
     document.dispatchEvent(new Event('island-ready'));
   }
-  function tapToEnter(){
-    if(!screen.isConnected)return;
-    const button=nav.querySelector('button');
-    button.className='enter';
-    button.textContent='▶ 进入';
-    button.onclick=()=>{
-      // Start playback inside the tap, before any promise or timer.
-      HomeChat.welcome();
-      enter();
-    };
-    nav.hidden=false;
-  }
   document.addEventListener('DOMContentLoaded',async()=>{
     document.removeEventListener('load',loaded,true);
     document.removeEventListener('error',broken,true);
     const game=document.getElementById('game');
+    const returning=game.dataset.page==='home';
     const styles=[...document.querySelectorAll('link[rel=stylesheet]')];
     if(failed||!game.dataset.page||scripts!==document.querySelectorAll('script[defer]').length||
       styles.some(link=>!link.sheet)||getComputedStyle(game).position!=='absolute')return fail();
@@ -126,7 +107,6 @@
         sceneReady.then(ok=>{if(!ok)throw Error('Background unavailable')}),
         ...pictures.map(im=>im.decode())
       ];
-      const returning=game.dataset.page==='home';
       if(game.querySelector('.actor'))tasks.push(Motion.ready().then(ok=>{
         if(!ok)throw Error('First pose unavailable');
       }));
@@ -142,16 +122,15 @@
       nav.hidden=true;
       progress(100);
       await paint();
-      if(!returning)return enter();
-      // Some embedded browsers leave play() pending until the first tap.
-      const pending=setTimeout(tapToEnter,1200);
-      HomeChat.welcome(true).then(enter,tapToEnter).finally(()=>clearTimeout(pending));
-    }catch{fail()}
+    }catch{return fail()}
+    enter();
+    // Autoplay may be blocked or stay pending. The bubble still supports replay.
+    if(returning)HomeChat.welcome(true).catch(()=>{});
   },{once:true});
 })();
 </script>
 <link rel="stylesheet" href="title-font.css?v=2">
-<link rel="stylesheet" href="style.css?v=52">
+<link rel="stylesheet" href="style.css?v=56">
 <div id="frame" inert><main id="game" aria-label="恐龙英语岛"></main></div>
 <div id="notice" role="status"></div>
 <script defer src="data.js?v=3"></script>
@@ -159,7 +138,7 @@
 <script defer src="voice-pack.js?v=da3898207344"></script>
 <script defer src="drawing.js?v=14"></script>
 <script defer src="ready.js?v=3"></script>
-<script defer src="motion.js?v=7"></script>
+<script defer src="motion.js?v=8"></script>
 <script defer src="pronounce.js?v=6"></script>
 <script defer src="home-voice.js?v=1c4cc5b28e5a"></script>
 <script defer src="speak.js?v=home-4"></script>
@@ -167,5 +146,5 @@
 <script defer src="episodes.js?v=10"></script>
 <script defer src="player.js?v=12"></script>
 <script defer src="saves.js?v=3"></script>
-<script defer src="game.js?v=52"></script>
+<script defer src="game.js?v=54"></script>
 </body></html>

@@ -132,20 +132,29 @@ body:has([data-page=talk]) #notice{bottom:40%;z-index:5}
 .backdrop{position:absolute;inset:-1500px;background:#10402764;backdrop-filter:blur(4px)}
 .lesson-actions{top:711px;width:max-content;gap:16px}
 #game[data-page=learn] .mainbtn{position:relative;top:auto}
-.lesson-actions .mainbtn,.mainbtn.word-mic{min-width:206px;font-size:31px;padding:0 20px}
-.mainbtn.word-mic{width:max-content;white-space:nowrap}
-.word-prize{width:45px;height:45px;object-fit:contain}
+.word-mic{white-space:nowrap}
 .word-hint{position:absolute;bottom:calc(100% + 7px);background:#124837f2;color:white;font-size:16px;padding:5px 12px;border-radius:18px;white-space:nowrap}
 .word-mic.listening{color:white;background:#d84b35;text-shadow:none;box-shadow:0 5px #a73327}
 .hungry{position:relative;overflow:hidden;width:100%;aspect-ratio:1}
 .hungry>img{position:absolute;width:400%;height:300%;max-width:none}
-.rating{display:flex;flex-direction:column;align-items:center;gap:7px;pointer-events:none;z-index:1}
+.rating{display:flex;pointer-events:none;z-index:5}
 .stars{gap:5px;padding:4px 13px 7px;border-radius:40px;background:#12574ada;border:3px solid #fff8d5;box-shadow:0 4px #72542166}
 .stars span{display:grid}
 .stars svg{width:43px;height:43px;fill:#87a999;stroke:#406f63;filter:drop-shadow(0 2px #183f3690)}
 .stars .gold svg{fill:#ffdf35;stroke:#ff9800;filter:drop-shadow(0 2px #a5550a)}
-.star-food{gap:2px}
-.star-food img{width:46px;height:46px;object-fit:contain;filter:drop-shadow(0 3px 2px #46280966)}
+.reward-piece{position:absolute;top:-25px;left:-25px;width:50px;height:50px;object-fit:contain;transform:scale(0);filter:drop-shadow(0 3px 2px #46280966)}
+.collecting .gold svg{animation:star-swap .16s ease-in calc(.39s + var(--stagger)) forwards}
+.collecting .gold{position:relative}
+.collecting .gold::after{content:"";position:absolute;inset:0;border:3px solid #fff7a4;box-shadow:0 0 8px #ffce34,inset 0 0 6px #ffce34;border-radius:50%;opacity:0;animation:reward-ring .32s ease-out calc(.44s + var(--stagger))}
+.collecting .stars{animation:stars-away .2s ease-in .56s forwards}
+@keyframes reward-ring{0%{opacity:0;transform:scale(.36)}30%{opacity:1}100%{opacity:0;transform:scale(1.4)}}
+@keyframes star-swap{38%{transform:scale(1.18)}100%{transform:scale(0) rotate(45deg)}}
+@keyframes stars-away{to{opacity:0}}
+.food-basket{position:absolute;pointer-events:none;width:68px;height:66px;top:17px;right:calc(21px - var(--extra-x));filter:drop-shadow(0 3px 2px #65370966)}
+.food-basket svg,.food-basket img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.food-basket img{width:51%;height:51%}
+.food-basket .count{right:-6px;bottom:-4px;padding:0 5px;font-size:17px}
+.wide .food-basket{top:calc(236px - var(--extra-y));right:calc(-155px - var(--extra-x))}
 [data-page=learn]:has(.rating) .progress{display:none}
 :is([data-page=home],[data-page=talk]) .rating{top:124px;width:max-content}
 :is([data-page=home],[data-page=talk]) .stars{gap:8px}
@@ -170,20 +179,23 @@ body:has([data-page=talk]) #notice{bottom:40%;z-index:5}
 .snack.empty .count{background:#596962;box-shadow:0 2px #344740}
 #frame:not(.wide) .snack .count{right:-2px;bottom:2px;min-width:26px;height:26px;line-height:22px;font-size:15px}
 @media(prefers-reduced-motion:no-preference){
-  .snack.earned img{animation:snack-pop .5s ease-out}
+  .snack.earned img,.food-basket.earned{animation:snack-pop .35s ease-out}
   @keyframes snack-pop{50%{transform:translateY(-6px) scale(1.14)}}
 }
-[data-page=learn] .rating{top:14px;gap:1px}
-[data-page=learn] .star-food img{width:40px;height:40px}
+[data-page=learn] .rating{top:23px}
 .horizontal{display:none}
 .route,.horizontal{left:0;top:0}
 #frame.wide>.land{object-position:center 26%}
-.wide .eggicon,.wide .round:is([data-do=home],[data-do=map]):not(.movie-back){left:calc(-155px - var(--extra-x))!important;top:calc(243px - var(--extra-y))!important}
+.wide .eggicon,.wide .round:is([data-do=home],[data-do=map],[data-do=back-video]):not(.movie-back){left:calc(-155px - var(--extra-x))!important;top:calc(243px - var(--extra-y))!important}
 .wide .round[data-do=home]:is([aria-label=关闭],[aria-label=取消]){left:calc(495px + var(--extra-x))!important}
 .wide [data-page=prize] :is(.egg-hit,.eggbig,.shine,.rays,.glow,.hand,.shade){translate:180px -40px}
 .wide [data-page=prize] .chip{top:344px!important;left:12px}
 .wide [data-page=prize] .headline{top:416px!important;left:-191px}
-:is([data-page=home],[data-page=talk]) .mainbtn{width:218px;font-size:32px}
+:is([data-page=home],[data-page=talk],[data-page=learn]) .mainbtn{
+  top:719px;width:184px;min-width:0;height:65px;font-size:27px;border-width:4px;overflow:visible
+}
+/* Keep the original tap area around the smaller button. */
+:is([data-page=home],[data-page=talk],[data-page=learn]) .mainbtn::before{content:"";position:absolute;inset:-10px -21px;border-radius:inherit}
 .wide :is([data-page=home],[data-page=talk]) .mainbtn{
   left:auto;top:auto;right:calc(-155px - var(--extra-x));bottom:calc(244px - var(--extra-y));
   transform:none
@@ -200,7 +212,7 @@ body:has([data-page=talk]) #notice{bottom:40%;z-index:5}
 .wide .bubble:after{left:80%;transform:scaleX(-1)}
 .wide :is([data-page=home],[data-page=talk]) .rating{left:-77px;top:357px}
 body:has(.wide [data-page=talk]) #notice{bottom:76%}
-.wide [data-page=learn] .rating{left:60px;top:232px;width:max-content;flex-direction:row;gap:9px}
+.wide [data-page=learn] .rating{left:60px;top:232px;width:max-content}
 .wide [data-page=learn] .stars{padding:2px 10px 5px}
 .wide [data-page=learn] .stars svg{width:38px;height:38px}
 .wide .horizontal{display:block}.wide .route{display:none}
@@ -231,10 +243,9 @@ body:has(.wide [data-page=talk]) #notice{bottom:76%}
 .wide [data-page=pair] .marker{translate:167px -170px}
 
 /* Keep navigation near the safe edges in portrait, landscape and split view. */
-.wide [data-do=rewatch]{top:calc(242px - var(--extra-y))!important;left:calc(495px + var(--extra-x))!important}
-#frame:not(.wide) :is(.eggicon,.round[data-do=map]:not(.movie-back),.round[data-do=home][aria-label=回家]){
+#frame:not(.wide) :is(.eggicon,.round[data-do=back-video],.round[data-do=map]:not(.movie-back),.round[data-do=home][aria-label=回家]){
   left:calc(20px - var(--extra-x))!important}
-#frame:not(.wide) :is(.round[data-do=rewatch],:is([data-page=pets],[data-page=pair]) .round[data-do=home][aria-label=关闭]){
+#frame:not(.wide) :is([data-page=pets],[data-page=pair]) .round[data-do=home][aria-label=关闭]{
   left:calc(324px + var(--extra-x))!important}
 
 /* The poster and player share the same frame. The island stays visible around it. */

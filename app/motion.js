@@ -4,14 +4,14 @@
 const Motion=(()=>{
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const poses=['idle','happy','eat','talk','hungry'];
-  const duration=[1650,1180,1440,850,1880];
+  const duration=[2000,1180,1440,850,2000];
+  const frameCounts=[60,48,48,36,60];
   const mouths=[[.68,.35],[.72,.35],[.76,.46],[.79,.37],[.75,.27],[.79,.34],
     [.81,.46],[.72,.28],[.73,.40],[.70,.37],[.80,.28]];
   let current=null,raf=0,activeId=-1;
   const sheets=new Map();
-  // Small screens use a smaller sheet with the same frame count and timing.
-  const mobile=matchMedia('(max-width:600px)').matches;
-  const file=(id,pose,quick)=>'actions/'+id+'-'+poses[pose]+(quick?'-start':mobile?'-phone':'')+'.webp';
+  // Use the same detailed frames on high-density phones and larger displays.
+  const file=(id,pose,quick)=>'actions/'+id+'-'+poses[pose]+(quick?'-start.webp':'.webp?v=2');
   function markup(id,pose=0,width='100%',left,top){
     const placed=left!==undefined;
     const style=placed?'width:'+width+'px;left:'+left+'px;top:'+top+'px':'width:'+width;
@@ -22,13 +22,17 @@ const Motion=(()=>{
     if(pose===4)return '<span class="hungry"><img alt="" draggable="false" src="hungry.webp" style="left:-'+(id%4)*100+'%;top:-'+Math.floor(id/4)*100+'%"></span>';
     return '<img draggable="false" alt="" src="pet'+id+'-'+pose+'.webp">';
   }
-  // Start sheets sample every third frame. Both sizes share a single clock.
-  function sheet(id,pose,quick,priority){
-    if(activeId!==id){
-      for(const item of sheets.values())if(!item.loaded)item.image.removeAttribute('src');
-      sheets.clear();
-      activeId=id;
+  function releaseSheets(){
+    if(current?.sheet)current.sheet=null;
+    for(const item of sheets.values()){
+      if(!item.loaded)item.image.removeAttribute('src');
+      item.bitmap?.close();
     }
+    sheets.clear();
+  }
+  // Small previews and detailed frames share the same normalized timeline.
+  function sheet(id,pose,quick,priority){
+    if(activeId!==id){releaseSheets();activeId=id}
     const key=file(id,pose,quick);
     const cached=sheets.get(key);
     if(cached){
@@ -36,10 +40,10 @@ const Motion=(()=>{
       return cached;
     }
     const image=new Image();
-    const size=quick?160:mobile?224:(id?304:288);
-    const cols=quick?(id?5:4):6;
-    const height=(id?30:36)/(quick?3:1)/cols*size;
-    const item={image,size,cols,quick,pose};
+    const size=quick?160:(id?304:362);
+    const count=quick?(id?10:12):frameCounts[pose];
+    const cols=quick?(id?5:4):count/6;
+    const item={image,size,cols,count,quick,pose};
     sheets.set(key,item);
     image.decoding='async';
     image.fetchPriority=priority;
@@ -49,18 +53,31 @@ const Motion=(()=>{
         if(!quick&&location.protocol!=='file:'&&typeof HomeAssets!=='undefined'){
           const data=await HomeAssets.blob(key,f=>item.progress?.(f));
           if(sheets.get(key)!==item)return false;
-          url=URL.createObjectURL(data);
+          // Pin the decoded pixels until the child changes pets. Large <img>
+          // sheets can otherwise get decoded again on the first bite or jump.
+          if(typeof createImageBitmap==='function'){
+            try{item.bitmap=await createImageBitmap(data)}catch{/* use the image decoder below */}
+            if(sheets.get(key)!==item){item.bitmap?.close();return false}
+          }
+          if(!item.bitmap)url=URL.createObjectURL(data);
         }
-        image.src=url||key;
-        await image.decode();
+        if(!item.bitmap){
+          image.src=url||key;
+          await image.decode();
+        }
       }finally{if(url)URL.revokeObjectURL(url)}
-      if(image.naturalWidth!==size*cols||image.naturalHeight!==height)throw Error('Wrong action sheet');
+      // Each pose omits an equal amount of transparent space on both sides.
+      const band=(item.bitmap?.width??image.naturalWidth)/cols;
+      if(!Number.isInteger(band)||band>size||band<size/3||(item.bitmap?.height??image.naturalHeight)!==count/cols*size)
+        throw Error('Wrong action sheet');
+      item.band=band;
       item.loaded=true;
       return true;
     })().catch(()=>{
       if(sheets.get(key)===item){
         sheets.delete(key);
-        if(image.src.startsWith('blob:'))HomeAssets.discard(key);
+        item.bitmap?.close();
+        if(item.bitmap||image.src.startsWith('blob:'))HomeAssets.discard(key);
       }
       return false;
     });
@@ -98,7 +115,7 @@ const Motion=(()=>{
     const ctx=canvas.getContext('2d');
     item.ready.then(ok=>{
       if(ok&&ctx){
-        draw({sheet:item,ctx,last:-1},id?15:12);
+        draw({sheet:item,ctx,last:-1},id ? .5 : 1/3);
       }else{
         const image=new Image();
         image.alt='';
@@ -124,7 +141,7 @@ const Motion=(()=>{
     const node=document.querySelector('#game [data-actor]');
     if(!node)return;
     const id=Number(node.dataset.actor);
-    current={id,node,pose:poses.indexOf(node.dataset.pose),count:id?30:36,serial:0};
+    current={id,node,pose:poses.indexOf(node.dataset.pose),serial:0};
     // Keep the last painted frame while a new pose for the same pet arrives.
     if(!reduced.matches&&previous?.id===id&&previous.canvas){
       current.canvas=previous.canvas;
@@ -158,7 +175,7 @@ const Motion=(()=>{
       clearTimeout(run.retry);
       run.sheet=item;
       run.ctx=ctx;
-      canvas.width=canvas.height=item.size;
+      if(canvas.width!==item.size||canvas.height!==item.size)canvas.width=canvas.height=item.size;
       canvas.dataset.quality=item.quick?'start':'full';
       run.last=-1;
       cancelAnimationFrame(raf);
@@ -213,18 +230,18 @@ const Motion=(()=>{
       first.ready.then(begin);
     }
   }
-  function draw(run,frame){
-    const {size,cols,image,quick}=run.sheet;
-    const n=quick?Math.floor(frame/3):frame;
+  function draw(run,phase){
+    const {size,cols,image,count,band}=run.sheet;
+    const n=Math.min(count-1,Math.floor(phase*count));
     if(run.last===n)return;
     run.ctx.clearRect(0,0,size,size);
-    run.ctx.drawImage(image,n%cols*size,Math.floor(n/cols)*size,size,size,0,0,size,size);
+    run.ctx.drawImage(run.sheet.bitmap||image,n%cols*band,Math.floor(n/cols)*size,band,size,(size-band)/2,0,band,size);
     run.last=n;
   }
   function tick(now){
     const run=current;
     if(!run?.node.isConnected||!run.sheet||document.hidden)return;
-    const {pose,count,id}=run;
+    const {pose,id}=run;
     const elapsed=Math.max(0,now-run.start);
     let t=elapsed/duration[pose];
     if(run.release){
@@ -240,13 +257,8 @@ const Motion=(()=>{
         const bite=[.23,.33,.50,.50,.31,.33,.17,.33,.33,.17,.5][id];
         t=elapsed<450?bite*elapsed/450:bite+(1-bite)*(elapsed-450)/(duration[2]-450);
       }
-    }else if(pose===0){
-      // One quiet breath between blinks, using the actual resting drawings.
-      t%=2;
-      if(t>=1)t=(1-Math.cos(2*Math.PI*(t-1)))*.16;
-      else if(id && t>.33 && t<.67)t=.5+.17*Math.sin(Math.PI*(t-.5)/.34);
     }else t%=1;
-    draw(run,Math.min(count-1,Math.floor(t*count)));
+    draw(run,t);
     raf=requestAnimationFrame(tick);
   }
   function set(pose){
@@ -263,7 +275,7 @@ const Motion=(()=>{
     if(active)set(fullness(current.id)<=1?4:3);
     else if(current.pose===3&&!current.release){
       if(!current.sheet||document.hidden)return set(0);
-      const phase=current.last*(current.sheet.quick?3:1)/current.count;
+      const phase=current.last/current.sheet.count;
       current.release={phase,time:performance.now(),length:Math.max(40,Math.min(phase,1-phase)*360)};
     }
   }
@@ -272,10 +284,7 @@ const Motion=(()=>{
     if(!document.hidden&&current?.sheet)raf=requestAnimationFrame(tick);
   });
   reduced.addEventListener('change',()=>{
-    if(reduced.matches){
-      for(const item of sheets.values())if(!item.loaded)item.image.removeAttribute('src');
-      sheets.clear();
-    }
+    if(reduced.matches)releaseSheets();
     mount();
   });
   function ready(){
