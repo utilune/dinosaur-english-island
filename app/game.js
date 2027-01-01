@@ -5,27 +5,32 @@ const slotKey=id=>id===1?key:key+'.slot.'+id;
 let activeSlot=1;
 const dragon=(id,pose=0)=>'pet'+id+'-'+pose+'.webp';
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-// Start loading with the partner, but start playback only when the shell cracks.
+// Reuse the download, but start a fresh animation on arrival and on cracking.
 const lightFile=location.protocol==='file:'?'hatch-light.webp':'hatch-light-small.webp?v=jm1';
 let lightData;
 function prepareLight(){
   if(reduced.matches||location.protocol==='file:')return;
   lightData??=fetch(lightFile).then(r=>r.ok?r.blob():null).catch(()=>null);
 }
-function hatchLight(){
+function playHatchLight(stage){
+  if(reduced.matches)return;
+  prepareLight();
   const light=new Image();
   light.alt='';
   light.className='hatch-light';
+  stage.append(light);
+  light.onerror=()=>light.remove();
   if(location.protocol==='file:')light.src=lightFile+'?play='+performance.now();
   else{
     lightData.then(data=>{
+      if(!light.isConnected)return;
       if(!data){lightData=null;light.src=lightFile+'&play='+performance.now();return}
       const url=URL.createObjectURL(data);
-      light.onload=light.onerror=()=>URL.revokeObjectURL(url);
+      light.onload=()=>URL.revokeObjectURL(url);
+      light.onerror=()=>{URL.revokeObjectURL(url);light.remove()};
       light.src=url;
     });
   }
-  return light;
 }
 const snack=id=>'food'+id+'.webp';
 const img=(src,cls='',style='')=>'<img draggable="false" alt="" class="'+cls+'" style="'+style+'" src="'+src+'">';
@@ -229,19 +234,12 @@ function revealEgg(id,done){
   prepareLight();
   game.classList.add('hatching');
   const stage=game.querySelector('.eggbig');
+  stage.querySelector('.hatch-light')?.remove();
   const shell=stage.querySelector('.shell'),src=shell.getAttribute('src');
   const crack='<svg class="crack" viewBox="0 0 156 200"><path d="M5 104L25 86 44 108 70 84 90 106 115 84 131 104 151 90"/></svg>';
   stage.classList.add('opening');
   shell.outerHTML=div('shell','',img(src,'shell-bottom')+img(src,'shell-top')+crack);
-  delay(()=>{
-    const light=hatchLight();
-    stage.append(light);
-    delay(()=>{
-      if(light.naturalWidth)return;
-      light.remove();
-      stage.classList.add('flash');
-    },180);
-  },450);
+  delay(()=>playHatchLight(stage),450);
   delay(()=>stage.append(baby.fallback||baby),680);
   delay(done,2080);
 }
@@ -708,9 +706,9 @@ const levelBadge=(c,top)=>mid('chip',top,'Level '+(c+1));
 function prize(c){
   const id=c+1;
   if(!pending(id))return map();
-  prepareLight();
   show('prize',homeBtn()+levelBadge(c,68)+title('新恐龙蛋',134)+startEgg(349,id)+
     button('hatch:'+id,'mid egg-hit','孵化'+pets[id].name,'','top:333px'),c);
+  playHatchLight(game.querySelector('.eggbig'));
 }
 const points=[[86,305],[300,391],[86,477],[300,563],[86,649]];
 function map(c=state.chapter){
@@ -749,11 +747,12 @@ function map(c=state.chapter){
   });
 }
 function picture([text,meaning,sign],small=false){
+  const label=div('meaning','',meaning);
   if(/^[1-6]$/.test(sign)){
     const count=Number(sign),size=small?(count>3?41:46):(count>3?47:69);
-    return div('apples','--cols:'+Math.min(count,3)+';--apple:'+size+'px',img(snack(0)).repeat(count));
+    return div('apples','--cols:'+Math.min(count,3)+';--apple:'+size+'px',img(snack(0)).repeat(count))+(small?'':label);
   }
-  return div('symbol','',sign)+(small?div('meaning','',meaning):'');
+  return div('symbol','',sign)+label;
 }
 function wordBar(text,meaning=''){
   return button('again','mid panel row word','再听一遍 '+text+' '+meaning,speechLines(text,meaning,true),'top:126px');
@@ -872,9 +871,9 @@ function learn(k,step){
   state.resume[c]={k,step,mode:'learn',episode:lessonIndex(c,k)};save();
   const entry=phraseById(id);
   sample=entry[0];
-  show('learn',circle('back-video','返回本关视频','back')+progress(step,3)+foodBasket()+wordBar(sample,entry[1])+sh(492,224)+
+  show('learn',circle('back-video','返回本关视频','back')+progress(step,3)+foodBasket()+wordBar(sample)+sh(492,224)+
     idlePet(279,58,243)+
-    button('meaning','mid panel row context','听中文 '+entry[1],picture(entry)+icon('sound',26),'top:542px')+
+    button('meaning','mid panel row context','听中文 '+entry[1],picture(entry),'top:542px')+
     '<div class="mid row lesson-actions" aria-live="polite"></div>',c);
   wordActions();
   speak(sample);

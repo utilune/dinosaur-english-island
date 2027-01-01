@@ -122,7 +122,7 @@ body:has([data-page=talk]) #notice{bottom:40%;z-index:5}
 .lit{filter:drop-shadow(0 0 9px #fffcac) drop-shadow(0 0 15px #fff07e)}
 .doneBadge{position:absolute;right:3px;bottom:13px;display:grid;place-items:center;border-radius:50%;background:#148853;color:white;border:3px solid white;width:38px;height:38px}
 .word{width:max-content;min-width:224px;max-width:370px;min-height:90px;padding:11px 18px;gap:13px}
-[data-page=learn] .word{top:111px!important;padding-block:6px}
+[data-page=learn] .context .meaning{text-wrap:balance}
 .phrase{font-family:"Arial Rounded MT Bold",Arial,sans-serif;font-size:32px;letter-spacing:-.7px;white-space:normal;line-height:1.1;overflow-wrap:anywhere}
 .phrase mark,.speech-text mark{color:#893600;background:#ffdf75;border-radius:.18em;box-shadow:0 2px #ee9718}
 .speak{width:56px;height:56px}
@@ -223,7 +223,7 @@ body:has([data-page=talk]) #notice{bottom:40%;z-index:5}
 #frame.wide>.land{object-position:center 26%}
 .wide .eggicon,.wide .round:is([data-do=home],[data-do=map],[data-do=back-video]):not(.movie-back){left:calc(-155px - var(--extra-x))!important;top:calc(243px - var(--extra-y))!important}
 .wide .round[data-do=home]:is([aria-label=关闭],[aria-label=取消]){left:calc(495px + var(--extra-x))!important}
-.wide [data-page=prize] :is(.egg-hit,.eggbig,.shine,.rays,.glow,.hand,.shade){translate:180px -40px}
+.wide [data-page=prize] :is(.egg-hit,.eggbig,.shine,.rays,.glow,.hand,.shade){margin:-40px 0 0 180px}
 .wide [data-page=prize] .chip{top:344px!important;left:12px}
 .wide [data-page=prize] .headline{top:416px!important;left:-191px}
 :is([data-page=home],[data-page=talk],[data-page=learn]) .mainbtn{
@@ -262,16 +262,17 @@ body:has(.wide [data-page=talk]) #notice{bottom:76%}
 /* Older tablet browsers ignore the standalone translate property. */
 .wide [data-page=learn] .pet{transform:translate(-182px,62px)}
 .wide [data-page=learn] .shade{transform:translate(-182px,40px)}
-.wide [data-page=learn] .word{left:354px;top:302px!important;min-height:90px;padding:5px 16px}
+.wide [data-page=learn] .word{left:354px;top:310px!important;min-height:84px;padding:8px 16px}
 .wide [data-page=learn] .context{left:354px;top:415px!important;height:109px}
 .wide [data-page=learn] .lesson-actions{left:354px;top:549px}
 .wide [data-page=learn] .word-hint{top:-13px;bottom:auto}
 .wide [data-page=learn] .word-hint + .word-mic{margin-top:21px}
-.wide [data-page=quiz] .word{left:74px;top:323px!important}
-.wide [data-page=quiz] .pet{translate:-134px 180px}
-.wide .question{top:303px!important;left:227px!important}
-.wide .question[data-do="pick:1"]{left:408px!important}
-.wide .question[data-do="pick:2"]{left:317px!important;top:477px!important}
+/* Keep the prompt and pet in the left column even without individual transforms. */
+.wide [data-page=quiz] .word{left:24px;top:303px!important;max-width:320px;padding:7px 16px}
+.wide [data-page=quiz] .actor{left:-83px!important;top:411px!important;width:214px!important}
+.wide [data-page=quiz] .question{top:297px!important;left:204px!important}
+.wide [data-page=quiz] .question[data-do="pick:1"]{left:386px!important}
+.wide [data-page=quiz] .question[data-do="pick:2"]{left:295px!important;top:471px!important}
 .wide [data-page=pets] .headline{top:239px!important}
 .wide [data-page=pets] .list{
   top:305px!important;width:680px;max-height:calc(320px / var(--collection-scale));
@@ -279,8 +280,8 @@ body:has(.wide [data-page=talk]) #notice{bottom:76%}
 }
 .wide [data-page=pair] .headline{top:321px!important;left:161px}
 .wide [data-page=pair] .list{top:395px!important;left:367px}
-.wide [data-page=pair] :is(.pet,.shade,.glow,.rays,.shine){translate:-185px 89px}
-.wide [data-page=pair] .marker{translate:167px -170px}
+.wide [data-page=pair] :is(.pet,.shade,.glow,.rays,.shine){margin:89px 0 0 -185px}
+.wide [data-page=pair] .marker{margin:-170px 0 0 167px}
 
 /* Keep navigation near the safe edges in portrait, landscape and split view. */
 #frame:not(.wide) :is(.eggicon,.round[data-do=back-video],.round[data-do=map]:not(.movie-back),.round[data-do=home][aria-label=回家]){
@@ -383,20 +384,33 @@ body:has(.wide [data-page=talk]) #notice{bottom:76%}
 }
 
 /* Three independent layers for the nest, reusable light and hatchling. */
+@media(prefers-reduced-motion:no-preference){
+  [data-page=prize] .eggbig:not(.opening) .shell{animation:egg-wiggle 2.4s ease-in-out infinite;transform-origin:50% 95%}
+  [data-page=prize] .shine{animation:egg-spark 1.6s ease-in-out infinite alternate}
+  [data-page=prize] .shine:nth-child(odd){animation-delay:-1.5s}
+}
+@keyframes egg-wiggle{0%,32%,100%{transform:rotate(0)}8%,24%{transform:rotate(-5deg)}16%{transform:rotate(5deg)}}
+@keyframes egg-spark{from{opacity:.45;transform:scale(.72)}to{opacity:1;transform:scale(1.12)}}
 .hatching :is(.hand,.egg-hit){visibility:hidden}
 .opening{pointer-events:none;z-index:2;filter:none}
 .opening .egg-base{filter:drop-shadow(0 8px 4px #5c370c45)}
 .opening .shell{z-index:4;animation:rock-egg .45s ease-in-out;transform-origin:50% 95%;--split:0% 52%,16% 43%,28% 54%,45% 42%,58% 53%,74% 42%,84% 52%,100% 45%}
-.opening .shell>*,.opening .hatch-light,.opening .newborn{position:absolute;inset:0;width:100%;height:100%}
+.opening .shell>*,.opening .newborn{position:absolute;inset:0;width:100%;height:100%}
 .opening .shell-bottom{clip-path:polygon(var(--split),100% 100%,0 100%)}
 .opening .shell-top{clip-path:polygon(0 0,var(--split),100% 0);animation:lift-shell .65s .56s ease-out forwards}
 .opening .crack{fill:none;stroke:#fffef0;stroke-width:5;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:220;filter:drop-shadow(0 0 3px #ff9d06) drop-shadow(0 0 7px #ffea2a);animation:split-shell .52s .1s both}
-.opening .hatch-light{inset:-64% auto auto -50%;width:200%;height:auto;z-index:2}
-.opening.flash::before{content:"";position:absolute;inset:-58% -45% -32%;background:radial-gradient(closest-side,#fff,#fffaa3a8 41%,transparent);animation:egg-flash 1s both}
+.eggbig .hatch-light{position:absolute;top:-64%;left:-50%;width:200%;height:auto;pointer-events:none}
+.opening .hatch-light{z-index:2}
+/* Keep a timed glow even on slow connections or static WebP decoders. */
+.opening::before{content:"";position:absolute;inset:-58% -45% -32%;background:radial-gradient(closest-side,#fff,#fffaa3a8 41%,transparent);animation:egg-flash 1s .45s both;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+  [data-page=prize]:not(.hatching) .glow{animation:egg-arrival 1.8s ease-in-out infinite alternate}
+}
+@keyframes egg-arrival{from{opacity:.6;transform:translateX(-50%) scale(.85)}to{opacity:1;transform:translateX(-50%) scale(1.1)}}
 @keyframes egg-flash{0%,100%{opacity:0;transform:scale(.35)}30%{opacity:1;transform:scale(1.1)}}
 .opening .newborn{inset:auto auto 40% 10%;width:80%;height:auto;z-index:3;transform-origin:50% 90%;animation:meet-pet .78s both}
 .wide .opening .newborn{width:68%;left:16%}
-@keyframes rock-egg{20%,65%{rotate:-4deg}40%,84%{rotate:4deg}}
+@keyframes rock-egg{20%,65%{transform:rotate(-4deg)}40%,84%{transform:rotate(4deg)}}
 @keyframes split-shell{0%{stroke-dashoffset:220;opacity:0}10%,88%{opacity:1}80%{stroke-dashoffset:0}100%{opacity:0}}
 @keyframes lift-shell{0%{transform:translate(0,0)}60%{opacity:1}100%{transform:translate(104px,-148px) rotate(51deg);opacity:0}}
 @keyframes meet-pet{0%{opacity:0;transform:translateY(28px) scale(.1)}30%{opacity:1}65%{transform:translateY(-8px) scale(1.04)}86%{transform:translateY(4px) scale(.98)}100%{transform:scale(1)}}
