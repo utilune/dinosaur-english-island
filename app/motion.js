@@ -38,10 +38,18 @@ const Motion=(()=>{
     {size:608,count:30,ms:1320,rests:[3,4,5,6,19,20,27,29]},
     {size:528,count:54,ms:2600}
   ];
+  const stegosaurus=[
+    {size:512,count:48,ms:2200},
+    {size:576,count:36,ms:duration[1],hatch:0},
+    {size:576,count:36,ms:duration[2],bite:10},
+    {size:608,count:30,ms:1050,rests:[0,1,24,25,26,27,28,29]},
+    {size:528,count:54,ms:2600}
+  ];
   const clips=[
     guideVersion==='classic'?null:guideVersion==='previous'?previousGuide:alignedGuide,
     params.get('trex')==='classic'?null:trex,
-    params.get('triceratops')==='classic'?null:triceratops
+    params.get('triceratops')==='classic'?null:triceratops,
+    params.get('stegosaurus')==='classic'?null:stegosaurus
   ];
   const fallback=new Set();
   function clipFor(id,pose){
@@ -54,6 +62,7 @@ const Motion=(()=>{
   if(clips[0]===alignedGuide)mouths[0]=[.685,.4];
   if(clips[1]===trex)mouths[1]=[.695,.39];
   if(clips[2]===triceratops)mouths[2]=[.76,.49];
+  if(clips[3]===stegosaurus)mouths[3]=[.794,.435];
   let current=null,raf=0,activeId=-1;
   const sheets=new Map();
   // Use the same detailed frames on high-density phones and larger displays.
