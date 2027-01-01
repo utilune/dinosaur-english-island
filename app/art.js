@@ -71,13 +71,9 @@ const pets = [
  {"name":"禽龙"},
  {"name":"盔龙"},
  {"name":"镰刀龙"},
- {"name":"南方巨兽龙","artVersion":3},
+ {"name":"阿马加龙"},
  {"name":"偷蛋龙"},
  {"name":"钉状龙"},
  {"name":"角鼻龙"}
 ];
-function dragon(id,pose=0){
-  const version=pets[id].artVersion;
-  return 'pet'+id+'-'+pose+'.webp'+(version?'?v='+version:'');
-}
 const foods = ["苹果","烤肉","嫩叶","胡萝卜","鱼","香蕉"];

@@ -76,7 +76,7 @@ const Motion=(()=>{
   const mouths=[[.685,.4],[.695,.39],[.76,.49],[.794,.435],[.804,.337],[.804,.422],
     [.774,.514],[.78,.37],[.74,.42],[.70,.37],[.80,.28],
     [.79,.345],[.81,.53],[.778,.456],[.80,.283],[.83,.42],[.76,.267],
-    [.80,.59],[.744,.39],[.824,.555],[.753,.40]];
+    [.814,.475],[.744,.39],[.824,.555],[.753,.40]];
   // Levels 11–20 use the local full-body interpolation pipeline.
   const localClip=[
     {size:352,count:48,ms:2150},{size:352,count:36,ms:duration[1],hatch:1/3},
@@ -121,7 +121,7 @@ const Motion=(()=>{
   // Use the same detailed frames on high-density phones and larger displays.
   function file(id,pose){
     const base='actions/'+id+'-'+poses[pose];
-    return base+(id===0?'-jm2.webp?v=1':clips[id]?'-jm.webp?v=1':'.webp?v='+(pets[id].artVersion??2));
+    return base+(id===0?'-jm2.webp?v=1':clips[id]?'-jm.webp?v=1':'.webp?v=2');
   }
   function markup(id,pose=0,width='100%',left,top){
     const placed=left!==undefined;
@@ -129,7 +129,7 @@ const Motion=(()=>{
     return '<span class="pet actor'+(placed?' a':'')+'" data-actor="'+id+'" data-pose="'+poses[pose]+'" style="'+style+'" aria-hidden="true">'+
       (reduced.matches?still(id,pose):'')+'</span>';
   }
-  const portraitFile=(id,pose)=>pose===4&&id<11?'hungry.webp':dragon(id,pose);
+  const portraitFile=(id,pose)=>pose===4&&id<11?'hungry.webp':'pet'+id+'-'+pose+'.webp';
   function still(id,pose){
     if(id>=11)return '<img draggable="false" alt="" src="'+portraitFile(id,pose)+'">';
     const [factor,foot]=portraits[id][pose],scale=factor/1000;

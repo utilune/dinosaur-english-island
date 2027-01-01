@@ -3,6 +3,7 @@ const game=document.querySelector('#game'), frame=document.querySelector('#frame
 const key='skyenglish.ten.v1';
 const slotKey=id=>id===1?key:key+'.slot.'+id;
 let activeSlot=1;
+const dragon=(id,pose=0)=>'pet'+id+'-'+pose+'.webp';
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 // Reuse the download, but start a fresh animation on arrival and on cracking.
 const lightFile=location.protocol==='file:'?'hatch-light.webp':'hatch-light-small.webp?v=jm1';
