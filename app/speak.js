@@ -24,6 +24,16 @@ function greet(){
   playerVoice.playbackRate=1;
   return playerVoice.play();
 }
+// The short word recordings are only needed for practice, never for home chat.
+let wordSource,wordDownload,restorePhrase;
+function prepareWords(){
+  if(typeof wordPackURL==='undefined')return Promise.resolve(null);
+  if(HomeAssets.local)wordSource=wordPackURL;
+  if(wordSource)return Promise.resolve(wordSource);
+  return wordDownload??=HomeAssets.blob(wordPackURL)
+    .then(blob=>wordSource=URL.createObjectURL(blob))
+    .catch(()=>{wordDownload=null;return null});
+}
 let voiceRun = 0, voiceTimer, recognition, micTimer, consent = false;
 function guideVoice(active){
   Motion.voice(active);
@@ -32,9 +42,78 @@ function stopVoice() {
   guideVoice(false);
   ++voiceRun;
   clearInterval(voiceTimer);
+  restorePhrase?.();
+  restorePhrase=null;
   playerVoice.onerror = playerVoice.onended = null;
   playerVoice.pause();
   window.speechSynthesis?.cancel();
+}
+// Play the isolated words, then hand the same player back to the original
+// recording. Only the full phrase goes to listen() and the reward logic.
+function demonstrate(text,slow=false){
+  const words=Array.from(text.matchAll(/[a-z]+(?:['’][a-z]+)*/gi));
+  if(words.length<2||typeof wordSegments==='undefined')return speak(text,slow);
+  const ranges=words.map(w=>wordSegments[w[0].toLowerCase().replace('’',"'")]);
+  if(ranges.some(r=>!r))return speak(text,slow);
+  stopVoice();
+  const token=voiceRun;
+  const line=game.querySelector('.phrase,.speech-text');
+  if(line){
+    // Keep pronunciation feedback and the separate translation intact.
+    const saved=Array.from(line.childNodes);
+    restorePhrase=()=>line.replaceChildren(...saved);
+  }
+  const whole=()=>{if(token===voiceRun)speak(text,slow)};
+  function start(source){
+    if(token!==voiceRun)return;
+    clearTimeout(voiceTimer);
+    if(!source)return whole();
+    let index=0;
+    function next(){
+      if(token!==voiceRun)return;
+      if(index===words.length)return whole();
+      const word=words[index],range=ranges[index];
+      playSegment(source,range,1,()=>{
+        if(!line)return;
+        const mark=document.createElement('mark');
+        mark.textContent=word[0];
+        line.replaceChildren(text.slice(0,word.index),mark,text.slice(word.index+word[0].length));
+      },()=>{
+        index++;
+        guideVoice(false);
+        voiceTimer=setTimeout(next,index===words.length?320:100);
+      },whole).catch(whole);
+    }
+    next();
+  }
+  if(wordSource)start(wordSource);
+  else{
+    // A slow or missing optional download must not stall the lesson.
+    voiceTimer=setTimeout(whole,1800);
+    prepareWords().then(start);
+  }
+}
+async function playSegment(source,[start,end],rate,onStart,onEnd,onError){
+  const token=voiceRun;
+  playerVoice.onerror=onError;
+  if(playerVoice.getAttribute('src')!==source)playerVoice.src=source;
+  playerVoice.playbackRate=rate;
+  playerVoice.currentTime=start;
+  await playerVoice.play();
+  if(token!==voiceRun)return;
+  guideVoice(true);
+  onStart?.();
+  function finish(){
+    if(token!==voiceRun)return;
+    clearInterval(voiceTimer);
+    playerVoice.onended=playerVoice.onerror=null;
+    playerVoice.pause();
+    onEnd();
+  }
+  playerVoice.onended=finish;
+  voiceTimer=setInterval(()=>{
+    if(token===voiceRun&&!playerVoice.seeking&&playerVoice.currentTime>=end)finish();
+  },15);
 }
 function speak(text, slow=false, lang='en-US', {gate=false}={}) {
   stopVoice();
@@ -57,24 +136,9 @@ function speak(text, slow=false, lang='en-US', {gate=false}={}) {
     speechSynthesis.speak(line);
   }
   if(!range)return gate?Promise.reject(new Error('Missing greeting')):fallback();
-  const [start,end]=range;
-  if(!gate)playerVoice.onerror=fallback;
-  try {
-    if(playerVoice.getAttribute('src')!==source)playerVoice.src=source;
-    playerVoice.playbackRate=slow ? 0.76 : 1;
-    playerVoice.currentTime=start;
-    const started=playerVoice.play().then(()=>{
-      if(token!==voiceRun) return;
-      guideVoice(true);
-      playerVoice.onended=stopVoice;
-      voiceTimer=setInterval(()=>{
-        if(token!==voiceRun||playerVoice.seeking)return;
-        if(playerVoice.currentTime>=end)stopVoice();
-      },15);
-    });
-    if(gate)return started;
-    started.catch(e=>{if(e.name!=='AbortError')fallback()});
-  } catch (e) { if(gate)return Promise.reject(e);fallback() }
+  const started=playSegment(source,range,slow ? 0.76 : 1,null,stopVoice,gate?null:fallback);
+  if(gate)return started;
+  started.catch(e=>{if(e.name!=='AbortError')fallback()});
 }
 function stopMic(){
   clearTimeout(micTimer);

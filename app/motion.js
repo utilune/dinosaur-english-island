@@ -52,12 +52,28 @@ const Motion=(()=>{
     {size:640,count:48,ms:1920,rests:[8,9,10,11,15,16,17,26,27,43,44,45,47]},
     {size:528,count:54,ms:2600}
   ];
+  const velociraptor=[
+    {size:512,count:48,ms:2200},
+    {size:576,count:36,ms:duration[1],hatch:0},
+    {size:576,count:42,ms:duration[2],bite:11},
+    {size:640,count:42,ms:1750,rests:[5,6,12,13,14,18,19,24,25,30,31,32,40,41]},
+    {size:528,count:48,ms:2300}
+  ];
+  const ankylosaurus=[
+    {size:512,count:48,ms:2800},
+    {size:576,count:36,ms:duration[1],hatch:0},
+    {size:576,count:42,ms:duration[2],bite:11},
+    {size:640,count:36,ms:1500,rests:[0,1,2,3,7,13,14,15,24,25,26,27,28,29,30,31,32,33,34,35]},
+    {size:528,count:48,ms:2500}
+  ];
   const clips=[
     guideVersion==='classic'?null:guideVersion==='previous'?previousGuide:alignedGuide,
     params.get('trex')==='classic'?null:trex,
     params.get('triceratops')==='classic'?null:triceratops,
     params.get('stegosaurus')==='classic'?null:stegosaurus,
-    params.get('brachiosaurus')==='classic'?null:brachiosaurus
+    params.get('brachiosaurus')==='classic'?null:brachiosaurus,
+    params.get('velociraptor')==='classic'?null:velociraptor,
+    params.get('ankylosaurus')==='classic'?null:ankylosaurus
   ];
   const fallback=new Set();
   function clipFor(id,pose){
@@ -72,6 +88,8 @@ const Motion=(()=>{
   if(clips[2]===triceratops)mouths[2]=[.76,.49];
   if(clips[3]===stegosaurus)mouths[3]=[.794,.435];
   if(clips[4]===brachiosaurus)mouths[4]=[.804,.337];
+  if(clips[5]===velociraptor)mouths[5]=[.804,.422];
+  if(clips[6]===ankylosaurus)mouths[6]=[.774,.514];
   let current=null,raf=0,activeId=-1;
   const sheets=new Map();
   // Use the same detailed frames on high-density phones and larger displays.

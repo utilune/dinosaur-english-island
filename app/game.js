@@ -531,7 +531,7 @@ function talk(foodId){
     pantry()+
     followButton(text,'',true));
   positionFood();
-  speak(text);
+  demonstrate(text);
   dismissSoon();
 }
 function dismissSoon(){
@@ -667,7 +667,7 @@ function microphone(){
       // The feedback and replay bubble share the space above the dinosaur.
       delay(()=>{
         clearRating();
-        speak(text,true);
+        demonstrate(text,true);
       },1400);
       return;
     }
@@ -843,7 +843,7 @@ function repeatWord(){
     highlightPractice(sample,range);
     if(!proceed){
       wordActions('retry','',stars,foodId);
-      speak(sample,true);
+      demonstrate(sample,true);
       return;
     }
     if(study.step===0&&stars>=2)state.wordRewards[index]=foodId;
@@ -876,7 +876,8 @@ function learn(k,step){
     button('meaning','mid panel row context','听中文 '+entry[1],picture(entry),'top:542px')+
     '<div class="mid row lesson-actions" aria-live="polite"></div>',c);
   wordActions();
-  speak(sample);
+  if(step===0&&lessons[lessonIndex(c,k)].words.some(([s])=>s.includes(' ')))prepareWords();
+  demonstrate(sample);
 }
 function finishCard(data,{id,c,k,step}){
   const i=Math.floor(id/3);
@@ -985,7 +986,7 @@ game.addEventListener('click',event=>{
       break;
     case 'agree':consent=true;game.querySelector('#permission').remove();microphone();break;
     case 'replay':
-      if(invite!==null && !recognition){speak(phraseById(invite)[0]);dismissSoon()}
+      if(invite!==null && !recognition){demonstrate(phraseById(invite)[0]);dismissSoon()}
       break;
     case 'back-video':backToVideo();break;
     case 'map':case 'open-map':map();break;
@@ -994,7 +995,11 @@ game.addEventListener('click',event=>{
     case 'fullscreen':MovieView.toggle(el);break;
     case 'watch':playMovie(episodes[lessonIndex(study.c,study.k)],study.k,study.step);break;
     case 'skip-video':learn(study.k,study.step);break;
-    case 'again':cancelWordMic();speak(sample,true);break;
+    case 'again':
+      cancelWordMic();
+      if(game.dataset.page==='learn')demonstrate(sample,true);
+      else speak(sample,true);
+      break;
     case 'meaning':cancelWordMic();speak(phraseById(study.id)[1],false,'zh-CN');break;
     case 'exam':exam();break;
     case 'pick':answer(i);break;
