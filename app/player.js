@@ -73,6 +73,15 @@ const MovieView=(()=>{
   return {toggle,close,reveal};
 })();
 
+function episodePlayerURL(episode,mobile=nativeMovieStart){
+  // Bilibili's licensed series use the season and episode IDs, not the upload player.
+  const source=episode.episodeId?
+    'seasonId='+episode.seasonId+'&episodeId='+episode.episodeId:
+    'bvid='+episode.bvid+'&p='+episode.page+(episode.cid?'&cid='+episode.cid:'');
+  return 'https://player.bilibili.com/player.html?'+source+
+    '&high_quality=1&danmaku=0&muted=0'+(mobile?'&autoplay=0&poster=1':'&autoplay=1');
+}
+
 // The external player exposes no reliable play/end events. Count only foreground
 // time after the desktop launch or the mobile player's first interaction.
 function startEpisode(screen,episode,finish){
@@ -85,8 +94,7 @@ function startEpisode(screen,episode,finish){
   screen.oncontextmenu=event=>event.preventDefault();
   player.allow="autoplay; fullscreen 'none'; picture-in-picture 'none'";
   player.referrerPolicy='strict-origin-when-cross-origin';
-  player.src='https://player.bilibili.com/player.html?bvid='+episode.bvid+
-    '&p='+episode.page+'&danmaku=0&muted=0'+(nativeMovieStart?'&autoplay=0&poster=1':'&autoplay=1');
+  player.src=episodePlayerURL(episode);
 
   const [minutes,seconds]=episode.time.split(':').map(Number);
   let remaining=(minutes*60+seconds)*1000;

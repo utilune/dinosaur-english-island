@@ -22,7 +22,11 @@ const SaveFiles=(()=>{
     const result=newState();
     for(const field of Object.keys(result))result[field]=data[field];
     if(num(data.savedAt,8640000000000000))result.savedAt=data.savedAt;
-    return result;
+    if(result.course===2&&(!result.recent.every(validCard)||!result.review.every(validCard)||
+       !Object.keys(result.misses).every(id=>validCard(+id))||
+       Object.entries(result.resume).some(([c,r])=>r.step>=cardCount(lessonIndex(+c,r.k)))))
+      throw Error('Invalid lesson step');
+    return currentCourse(result);
   }
   function slots(){
     const numbers=new Set([activeSlot]);
@@ -125,6 +129,7 @@ const SaveFiles=(()=>{
     }
     function library(){
       imported=[];
+      dialog.classList.remove('video-account');
       let cards='';
       try{
         for(const id of slots()){
@@ -140,7 +145,8 @@ const SaveFiles=(()=>{
       }
       page('游戏存档','<div class="save-actions">'+control('import','导入存档','green')+control('new','开启新游戏','yellow')+
         '</div><input type="file" multiple accept=".json,application/json" hidden>'+
-        '<p>只保存在本机。换设备前，请先导出存档。</p><div class="save-list">'+cards+'</div>');
+        '<p>只保存在本机。换设备前，请先导出存档。</p>'+
+        control('bili','B 站登录 · 中文配音','bili-entry')+'<div class="save-list">'+cards+'</div>');
       const files=body.querySelector('input');
       files.onchange=async()=>{
         if(!files.files.length)return;
@@ -161,6 +167,16 @@ const SaveFiles=(()=>{
           '<div class="save-list">'+imported.map(data=>'<article>'+summary(data)+'</article>').join('')+
           '</div><div class="save-actions">'+control('cancel','取消')+control('confirm','导入 '+imported.length+' 份','green')+'</div>');
       };
+    }
+    function videoLogin(){
+      // Authentication stays inside Bilibili. Never infer login from iframe
+      // load, save a flag in the child's progress or request credentials here.
+      dialog.classList.add('video-account');
+      page('B 站官方登录',
+        '<div class="login-bar"><small>passport.bilibili.com</small>'+control('cancel','返回设置')+'</div>'+
+        '<p>请在下方登录，完成后关闭弹窗。游戏不保存账号和密码。浏览器若限制跨站登录，会员集可能只能试看。</p>'+
+        '<iframe title="哔哩哔哩官方登录页" src="https://passport.bilibili.com/login" '+
+        'sandbox="allow-scripts allow-forms allow-same-origin" referrerpolicy="no-referrer"></iframe>');
     }
     function enter(id){
       const next=read(id);
@@ -183,6 +199,7 @@ const SaveFiles=(()=>{
         switch(action){
           case 'close':dialog.close();break;
           case 'cancel':library();break;
+          case 'bili':videoLogin();break;
           case 'import':body.querySelector('input[type=file]').click();break;
           case 'confirm':{
             const ids=add(imported);

@@ -75,13 +75,14 @@ const Motion=(()=>{
     velociraptor,ankylosaurus,parasaurolophus,dilophosaurus];
   const mouths=[[.685,.4],[.695,.39],[.76,.49],[.794,.435],[.804,.337],[.804,.422],
     [.774,.514],[.78,.37],[.74,.42],[.70,.37],[.80,.28],
-    [.79,.345],[.81,.53],[.778,.456],[.80,.283],[.83,.42],[.76,.267],
-    [.814,.475],[.744,.39],[.824,.555],[.753,.40]];
+    [.78,.36],[.79,.54],[.76,.46],[.76,.31],[.81,.43],[.76,.265],
+    [.84,.478],[.73,.44],[.835,.57],[.72,.42]];
   // Levels 11–20 use the local full-body interpolation pipeline.
+  const jumpHeight=[.155,.116,.17,.14,.168,.175,.11,.19,.12,.165];
   const localClip=[
-    {size:352,count:48,ms:2150},{size:352,count:36,ms:duration[1],hatch:1/3},
+    {size:352,count:48,ms:2150},{size:352,count:48,ms:duration[1],hatch:21/48},
     {size:352,count:36,ms:duration[2],bite:12},
-    {size:352,count:30,ms:1170,rests:[0,10,15,25,29]},{size:352,count:48,ms:2400}
+    {size:352,count:30,ms:1170,rests:[0,10,25,29]},{size:352,count:48,ms:2400}
   ];
   const ground=id=>id===0 ? .916 : clips[id]||id>=11 ? .924 : .947;
   // Portraits have different padding. [scale, original foot line] in
@@ -110,6 +111,8 @@ const Motion=(()=>{
       for(const request of await cache.keys()){
         if(!request.url.startsWith(dir))continue;
         const name=request.url.slice(dir.length).split('?')[0];
+        if(/^(1[1-9]|20)-(idle|happy|eat|talk|hungry)\.webp$/.test(name)&&request.url.endsWith('?v=2'))
+          await cache.delete(request);
         const match=/^(10|[0-9])-(idle|happy|eat|talk|hungry)(-jm|-start)?\.webp$/.exec(name);
         if(!match)continue;
         const [,id,,suffix]=match;
@@ -121,7 +124,7 @@ const Motion=(()=>{
   // Use the same detailed frames on high-density phones and larger displays.
   function file(id,pose){
     const base='actions/'+id+'-'+poses[pose];
-    return base+(id===0?'-jm2.webp?v=1':clips[id]?'-jm.webp?v=1':'.webp?v=2');
+    return base+(id===0?'-jm2.webp?v=1':clips[id]?'-jm.webp?v=1':id>=11?'.webp?v=jump1':'.webp?v=2');
   }
   function markup(id,pose=0,width='100%',left,top){
     const placed=left!==undefined;
@@ -129,7 +132,7 @@ const Motion=(()=>{
     return '<span class="pet actor'+(placed?' a':'')+'" data-actor="'+id+'" data-pose="'+poses[pose]+'" style="'+style+'" aria-hidden="true">'+
       (reduced.matches?still(id,pose):'')+'</span>';
   }
-  const portraitFile=(id,pose)=>pose===4&&id<11?'hungry.webp':'pet'+id+'-'+pose+'.webp';
+  const portraitFile=(id,pose)=>pose===4&&id<11?'hungry.webp':'pet'+id+'-'+pose+'.webp'+(id>=11?'?v=jump1':'');
   function still(id,pose){
     if(id>=11)return '<img draggable="false" alt="" src="'+portraitFile(id,pose)+'">';
     const [factor,foot]=portraits[id][pose],scale=factor/1000;
@@ -273,6 +276,7 @@ const Motion=(()=>{
     const {node,id,pose}=run,serial=++run.serial;
     const live=()=>current===run&&node.isConnected&&run.serial===serial&&!reduced.matches;
     run.start=performance.now();
+    if(id>=11&&run.canvas)run.canvas.style.transform='';
     run.last=-1;
     run.sheet=null;
     run.release=null;
@@ -295,7 +299,7 @@ const Motion=(()=>{
         if(pose===1||pose===2)run.poster=setTimeout(()=>{if(live())set(0)},duration[pose]);
         return true;
       }
-      if(pose===0||pose===4)run.start=performance.now();
+      if(pose===0||pose===4||(id>=11&&pose===1))run.start=performance.now();
       run.sheet=item;
       run.ctx=ctx;
       if(canvas.width!==item.size||canvas.height!==item.size)canvas.width=canvas.height=item.size;
@@ -312,6 +316,13 @@ const Motion=(()=>{
   function draw(run,phase){
     const {size,cols,image,count,band,scale=1,top=0}=run.sheet;
     const n=Math.min(count-1,Math.floor(phase*count));
+    // Keep the feet planted through anticipation and landing. Only the
+    // flight between keys 12 and 30 moves the whole canvas off the ground.
+    if(run.id>=11&&run.pose===1&&run.canvas){
+      const t=(phase*count-12)/18;
+      const lift=t>0&&t<1?4*t*(1-t)*jumpHeight[run.id-11]:0;
+      run.canvas.style.transform=lift?'translate3d(0,'+(-100*lift)+'%,0)':'';
+    }
     if(run.last===n)return;
     run.ctx.clearRect(0,0,size,size);
     const width=band*scale;

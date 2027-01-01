@@ -3,7 +3,7 @@ const game=document.querySelector('#game'), frame=document.querySelector('#frame
 const key='skyenglish.ten.v1';
 const slotKey=id=>id===1?key:key+'.slot.'+id;
 let activeSlot=1;
-const dragon=(id,pose=0)=>'pet'+id+'-'+pose+'.webp';
+const dragon=(id,pose=0)=>'pet'+id+'-'+pose+'.webp'+(id>=11?'?v=jump1':'');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 // Reuse the download, but start a fresh animation on arrival and on cracking.
 const lightFile=location.protocol==='file:'?'hatch-light.webp':'hatch-light-small.webp?v=jm1';
@@ -46,12 +46,29 @@ const times=(n,fn)=>Array.from({length:n},(_,i)=>fn(i));
 // Keep the first 50 lessons and their practice IDs stable for existing saves.
 const lessonCount=c=>c<10?5:6;
 const lessonIndex=(c,k)=>Math.min(c,10)*5+Math.max(0,c-10)*6+k;
+// Each lesson keeps three save slots. A value of 3 still means completion.
+const cardCount=index=>1+lessons[index].words.length;
+const validCard=id=>lessons[Math.floor(id/3)]&&id%3<cardCount(Math.floor(id/3));
 const chapterForCard=id=>id<150?Math.floor(id/15):10+Math.floor((id-150)/18);
 function extendSave(data){
   if(Array.isArray(data?.steps)&&data.steps.length===50&&Array.isArray(data.tests)&&data.tests.length===10){
     return {...data,steps:data.steps.concat(times(lessons.length-50,()=>0)),
       tests:data.tests.concat(times(chapters.length-10,()=>[]))};
   }
+  return data;
+}
+function currentCourse(data){
+  if(data.course===2)return data;
+  // Never prompt for an unrelated replacement word from a previous course.
+  // Keep earned levels, pets, test results and inventory. Resume the changed
+  // lesson at its new video, rather than in the middle of an old sentence.
+  data.recent=data.recent.filter(id=>id<150);
+  data.review=data.review.filter(id=>id<150);
+  for(const id of Object.keys(data.misses))if(+id>=150)delete data.misses[id];
+  for(const [c,r] of Object.entries(data.resume)){
+    if(+c>=10)data.resume[c]={k:r.k,step:0,mode:'movie'};
+  }
+  data.course=2;
   return data;
 }
 function openChapter(){
@@ -85,7 +102,7 @@ function phraseById(id){
   return [focus,...words][id%3];
 }
 function newState(){
-  return {first:true,pet:0,owned:[0],bag:foods.map(()=>0),chapter:0,
+  return {course:2,first:true,pet:0,owned:[0],bag:foods.map(()=>0),chapter:0,
     fullness:{},wordRewards:{},misses:{},review:[],steps:times(lessons.length,()=>0),tests:times(chapters.length,()=>[]),recent:[],resume:{},cursor:0};
 }
 function readState(){
@@ -99,7 +116,7 @@ function readState(){
       for(const position of Object.values(current.resume||{})){
         if(position.k===3 && position.step>=3){position.k=4;position.step-=3}
       }
-      return restorePractice({...fresh,...current});
+      return restorePractice(currentCourse({...fresh,...current,course:current.course}));
     }
     if(activeSlot!==1)return fresh;
     const old=JSON.parse(localStorage.getItem('skyenglish.v1'));
@@ -167,6 +184,7 @@ function sizeMovieFrame(width,height){
   const w=Math.max(0,Math.max(beside,below));
   const x=(width-w-2*rim)/2;
   const y=Math.max((height-w*9/16-2*rim-6)/2,gap+(beside>below?0:back+16));
+  game.classList.toggle('movie-side-controls',y<gap+back+4);
   for(const [name,value] of Object.entries({gap,rim,back,w,x,y})){
     game.style.setProperty('--film-'+name,value+'px');
   }
@@ -764,8 +782,35 @@ function map(c=state.chapter){
   });
 }
 const swatches={red:'#f34140',blue:'#2486ee',green:'#35b456',yellow:'#ffda17',pink:'#ff94bb',purple:'#9d57da'};
-function picture([text,meaning,sign],small=false){
+// Emoji colours vary by device. On colour cards the object itself must carry the answer.
+const colourShapes={
+  '⚽':'<circle cx="40" cy="40" r="33"/><path d="M14 60Q58 57 63 16" fill="none" stroke="white" stroke-width="5"/><ellipse cx="27" cy="22" rx="10" ry="5" transform="rotate(-35 27 22)" fill="white" opacity=".6" stroke="none"/>',
+  '📘':'<rect x="14" y="7" width="52" height="66" rx="8"/><path d="M23 8V61M65 61H23Q12 64 20 71H65Z" fill="ivory"/><path d="M33 23H56M33 30H49" stroke="ivory"/>',
+  '👒':'<ellipse cx="40" cy="53" rx="36" ry="13"/><path d="M17 49Q18 14 40 14T63 49Q40 60 17 49Z"/><path d="M18 39Q40 49 62 39" stroke="white" stroke-width="5" fill="none"/>',
+  '👢':'<path d="M13 7H51L45 47Q71 47 71 64V71H10L14 47Z"/><path d="M11 8H53V19H11ZM10 64H71V71H10Z"/><path d="M21 26L19 45" stroke="white" opacity=".6"/>',
+  '🏠':'<path d="M12 34L40 9L68 34V71H12Z"/><path d="M4 34L40 4L76 34L71 40L40 15L9 40Z"/><path d="M32 71V47H48V71" fill="ivory"/>',
+  '🪑':'<path d="M15 13Q15 6 23 6H53Q61 6 61 13V42H15Z"/><path d="M17 49V73H24V49M55 49V73H62V49"/><rect x="10" y="39" width="59" height="14" rx="5"/>',
+  '🚗':'<path d="M5 54V41L16 36L28 18H51L65 36Q76 37 76 54Z"/><path d="M24 35L31 23H48L58 35Z" fill="#e6f9ff"/><circle cx="21" cy="55" r="9" fill="#485662"/><circle cx="61" cy="55" r="9" fill="#485662"/>',
+  '🚌':'<rect x="4" y="14" width="72" height="43" rx="8"/><path d="M10 21H70V37H10ZM25 21V37M40 21V37M55 21V37" fill="#e6f9ff"/><circle cx="20" cy="58" r="8" fill="#485662"/><circle cx="61" cy="58" r="8" fill="#485662"/>',
+  '⛵':'<path d="M39 5V47H9ZM45 15V47H70ZM5 52H75L63 69H18Z"/>',
+  '🦀':'<path d="M19 43L7 36L3 48M19 49L7 53L5 65M26 59L16 63L17 72M61 43L73 36L77 48M61 49L73 53L75 65M54 59L64 63L63 72" stroke="currentColor" stroke-width="5" fill="none"/><path d="M22 39Q-2 30 9 9L16 21L26 12Q34 28 22 39ZM58 39Q82 30 71 9L64 21L54 12Q46 28 58 39Z"/><ellipse cx="40" cy="45" rx="25" ry="18"/><path d="M32 39V42M48 39V42M34 50Q40 56 46 50" fill="none"/>',
+  '☀️':'<path d="M40 2L49 15L66 12L65 30L78 40L65 49L68 67L50 65L40 78L31 65L13 67L15 50L2 40L15 30L12 13L30 15Z"/><circle cx="40" cy="40" r="22" stroke="white"/>',
+  '🌱':'<path d="M6 68Q17 58 6 22Q26 35 29 53Q29 21 48 5Q40 26 47 53Q51 34 74 24Q60 51 69 68Z"/>'
+};
+function picture([text,meaning,sign,detail],small=false){
   const label=div('meaning','',meaning);
+  if(detail){
+    const count=Number(detail);
+    if(count){
+      const cols=Math.min(5,Math.ceil(count/2)+(count===2?1:0));
+      const size=count>6?24:count>4?31:count>2?36:44;
+      const icons=times(count,()=>'<span>'+sign+'</span>').join('');
+      return div('count-pics','--cols:'+cols+';--item:'+size+'px',icons)+(small?'':label);
+    }
+    const chip=div('color-pic','color:'+swatches[detail],
+      '<svg aria-hidden="true" width="80" height="80" viewBox="0 0 80 80" fill="currentColor" stroke="#30251977" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">'+colourShapes[sign]+'</svg>');
+    return chip+(small?'':label);
+  }
   if(/^(?:[1-9]|10)$/.test(sign)){
     const count=Number(sign),size=count>6?(small?27:29):small?(count>3?41:46):(count>3?47:69);
     return div('apples','--cols:'+(count>6?Math.ceil(count/2):Math.min(count,3))+';--apple:'+size+'px',img(snack(0)).repeat(count))+(small?'':label);
@@ -782,7 +827,7 @@ function enterLesson(k){
   const c=state.chapter,index=lessonIndex(c,k);
   const resume=state.resume[c];
   if(resume?.k===k && resume.mode==='learn' && resume.episode===index)return learn(k,resume.step);
-  const step=resume?.k===k?resume.step:state.steps[index]%3;
+  const step=resume?.k===k?resume.step:done(c,k)?0:state.steps[index]%cardCount(index);
   movie(k,step);
 }
 function backToVideo(){
@@ -809,13 +854,14 @@ function movie(k,step,playing=false){
   const back=button('map','round movie-nav movie-back','返回地图',icon('back',25));
   const skip=button('skip-video','round movie-nav movie-skip','跳过视频，进入学习',icon('back',25));
   const expand=button('fullscreen','movie-expand','全屏播放',Fullscreen.symbol(false));
+  const language=episode.english?button('movie-language','movie-nav movie-language','换英文','换英文'):'';
   const poster=button('watch','movie-poster','播放动画 '+episode.title,
     div('cover-label','',episode.title)+div('poster-play','',icon('play',44))+
     div('duration','',episode.time));
   const usePlayer=playing||nativeMovieStart;
   const box=div('movie-frame'+(episode.aspect==='4:3'?' movie-classic':''),'',
     (usePlayer?div('movie-screen',''):poster)+expand);
-  show('movie',div('movie-stage','',div('movie-layer','',back+skip+box)),c);
+  show('movie',div('movie-stage','',div('movie-layer','',back+language+skip+box)),c);
   if(!usePlayer){
     const target=game.querySelector('.movie-poster');
     const src=videoCovers[episode.bvid];
@@ -832,6 +878,21 @@ function movie(k,step,playing=false){
     return;
   }
   playMovie(episode,k,step);
+}
+function switchMovieLanguage(el){
+  const {c,k,step}=study;
+  const episode=episodes[lessonIndex(c,k)];
+  if(!episode.english)return;
+  // A preview-only player cannot tell us when it stopped. Keep the full English
+  // episode available in the same frame without changing the child's lesson.
+  study.english=!study.english;
+  el.textContent=study.english?'换中文':'换英文';
+  el.setAttribute('aria-label',el.textContent);
+  movieSession?.dispose();
+  movieSession=null;
+  game.querySelector('.movie-screen,.movie-poster').outerHTML=div('movie-screen','');
+  playMovie(study.english?episode.english:episode,k,step);
+  MovieView.reveal();
 }
 function playMovie(episode,k,step){
   const poster=game.querySelector('.movie-poster');
@@ -874,7 +935,7 @@ function repeatWord(){
     stopVoice();
     if(stars===3)celebrate();
     wordActions('complete','',stars,foodId);
-    const advance=()=>step<2?learn(k,step+1):map();
+    const advance=()=>step+1<cardCount(index)?learn(k,step+1):map();
     delay(()=>{
       if(game.classList.contains('basket-open'))afterBasket=advance;
       else advance();
@@ -893,7 +954,7 @@ function learn(k,step){
   state.resume[c]={k,step,mode:'learn',episode:lessonIndex(c,k)};save();
   const entry=phraseById(id);
   sample=entry[0];
-  show('learn',circle('back-video','返回本关视频','back')+progress(step,3)+foodBasket()+wordBar(sample)+sh(492,224)+
+  show('learn',circle('back-video','返回本关视频','back')+progress(step,cardCount(lessonIndex(c,k)))+foodBasket()+wordBar(sample)+sh(492,224)+
     idlePet(279,58,243)+
     button('meaning','mid panel row context','听中文 '+entry[1],picture(entry),'top:542px')+
     '<div class="mid row lesson-actions" aria-live="polite"></div>',c);
@@ -911,10 +972,11 @@ function learn(k,step){
 }
 function finishCard(data,{id,c,k,step}){
   const i=Math.floor(id/3);
-  data.steps[i]=Math.max(data.steps[i],step+1);
+  const more=step+1<cardCount(i);
+  data.steps[i]=more?Math.max(data.steps[i],step+1):3;
   data.recent=data.recent.filter(r=>r!==id);
   data.recent.push(id);
-  if(step<2)data.resume[c]={k,step:step+1,mode:'learn',episode:i};
+  if(more)data.resume[c]={k,step:step+1,mode:'learn',episode:i};
   else delete data.resume[c];
 }
 function randomOrder(items){
@@ -936,12 +998,17 @@ function exam(){
 }
 function ask(){
   const {c,queue,correct}=quiz, n=queue[0], index=lessonIndex(c,n);
-  const target=lessons[index].focus;
+  const lesson=lessons[index];
+  const target=lesson.checkDetail?lesson.words[0]:lesson.focus;
+  quiz.meaning=target[1];
   sample=target[0];
   const count=lessonCount(c),group=lessons.slice(lessonIndex(c,0),lessonIndex(c,count));
   const sound=lessons[index].phonics;
   const number=Number(target[2]);
-  const other=number?randomOrder(times(c>=11?10:6,i=>i+1).filter(v=>v!==number&&Math.abs(v-number)<=2))
+  const detail=target[3];
+  const other=detail?randomOrder((Number(detail)?times(10,i=>String(i+1)):Object.keys(swatches))
+    .filter(d=>d!==detail)).slice(0,2).map(d=>['',d,target[2],d]):
+    number?randomOrder(times(c>=11?10:6,i=>i+1).filter(v=>v!==number&&Math.abs(v-number)<=2))
     .slice(0,2).map(v=>['',String(v),String(v)]):
     randomOrder(group.map(l=>l.focus).filter(f=>f!==target)).slice(0,2);
   // Early phonics: hear the word and find the initial letter. Later: complete
@@ -970,7 +1037,7 @@ function answer(i){
   cards.forEach(card=>card.disabled=true);
   const n=queue.shift();
   // Reveal the translation only after the child has chosen an answer.
-  game.querySelector('.word').outerHTML=wordBar(sample,lessons[lessonIndex(c,n)].focus[1]);
+  game.querySelector('.word').outerHTML=wordBar(sample,quiz.meaning);
   if(i!==answer){
     cards[i].classList.add('retry');
     cards[answer].classList.add('correct');
@@ -990,7 +1057,7 @@ function answer(i){
     }
     save();
   }
-  delay(()=>queue.length?ask():replay?map(c):prize(c),650);
+  delay(()=>queue.length?ask():replay?map(c):prize(c),state.pet>=11?Motion.duration[1]:650);
 }
 
 game.addEventListener('click',event=>{
@@ -1037,6 +1104,7 @@ game.addEventListener('click',event=>{
     case 'chapter':map(i);break;
     case 'lesson':enterLesson(i);break;
     case 'fullscreen':MovieView.toggle(el);break;
+    case 'movie-language':switchMovieLanguage(el);break;
     case 'watch':playMovie(episodes[lessonIndex(study.c,study.k)],study.k,study.step);break;
     case 'skip-video':learn(study.k,study.step);break;
     case 'again':
