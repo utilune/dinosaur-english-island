@@ -5,19 +5,21 @@ const slotKey=id=>id===1?key:key+'.slot.'+id;
 let activeSlot=1;
 const dragon=(id,pose=0)=>'pet'+id+'-'+pose+'.webp';
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-// Each hatch gets a fresh playback URL. Fetch the light only on the first tap.
+// Start loading with the partner, but start playback only when the shell cracks.
+const lightFile=location.protocol==='file:'?'hatch-light.webp':'hatch-light-small.webp?v=jm1';
 let lightData;
+function prepareLight(){
+  if(reduced.matches||location.protocol==='file:')return;
+  lightData??=fetch(lightFile).then(r=>r.ok?r.blob():null).catch(()=>null);
+}
 function hatchLight(){
   const light=new Image();
   light.alt='';
   light.className='hatch-light';
-  const file=location.protocol==='file:'?'hatch-light.webp':'hatch-light-small.webp';
-  const replay=()=>{light.src=file+'?play='+performance.now()};
-  if(location.protocol==='file:')replay();
+  if(location.protocol==='file:')light.src=lightFile+'?play='+performance.now();
   else{
-    lightData??=fetch(file,{priority:'low'}).then(r=>r.ok?r.blob():null).catch(()=>null);
     lightData.then(data=>{
-      if(!data){lightData=null;replay();return}
+      if(!data){lightData=null;light.src=lightFile+'&play='+performance.now();return}
       const url=URL.createObjectURL(data);
       light.onload=light.onerror=()=>URL.revokeObjectURL(url);
       light.src=url;
@@ -185,23 +187,46 @@ function show(page,content,bg=0){
   stopMic();stopVoice();
   document.querySelector('#notice').textContent='';
   busy=false;
-  game.classList.remove('hatching','is-feeding');
+  game.classList.remove('hatching','is-feeding','basket-open');
+  afterBasket=null;
   game.dataset.page=page;
   setScene(bg);
   game.innerHTML=content;
   Motion.mount();
   document.body.scrollTop=0;
 }
-function settingsButton(){
-  return button('settings','a round settings-icon','设置',icon('gear',33));
+const pageIsFull=()=>Fullscreen.active()===document.documentElement;
+function homeControls(){
+  const full=pageIsFull();
+  return button('site-screen','a round screen-icon',full?'退出全屏':'进入全屏',Fullscreen.symbol(full))+
+    button('settings','a round settings-icon','设置',icon('gear',33));
 }
+function syncScreenButton(){
+  const el=game.querySelector('.screen-icon');
+  if(!el)return;
+  const full=pageIsFull();
+  el.setAttribute('aria-label',full?'退出全屏':'进入全屏');
+  el.innerHTML=Fullscreen.symbol(full);
+}
+function screenUnavailable(){
+  notify('浏览器未允许网页全屏，可试试浏览器菜单');
+}
+function togglePageScreen(){
+  if(pageIsFull())Fullscreen.exit().catch(()=>notify('请用系统返回键或 Esc 退出全屏'));
+  else Fullscreen.enter(document.documentElement).catch(screenUnavailable);
+}
+document.addEventListener('fullscreenchange',syncScreenButton);
+document.addEventListener('webkitfullscreenchange',syncScreenButton);
+document.documentElement.addEventListener('webkitfullscreenerror',event=>{
+  if(event.target===document.documentElement)screenUnavailable();
+});
 function starter(){
-  show('starter',startEgg(313)+button('first','mid egg-hit','孵化第一只恐龙','','top:294px')+settingsButton());
+  show('starter',startEgg(313)+button('first','mid egg-hit','孵化第一只恐龙','','top:294px')+homeControls());
 }
 function revealEgg(id,done){
   if(reduced.matches)return done();
   const baby=Motion.newborn(id);
-  const light=hatchLight();
+  prepareLight();
   game.classList.add('hatching');
   const stage=game.querySelector('.eggbig');
   const shell=stage.querySelector('.shell'),src=shell.getAttribute('src');
@@ -209,14 +234,20 @@ function revealEgg(id,done){
   stage.classList.add('opening');
   shell.outerHTML=div('shell','',img(src,'shell-bottom')+img(src,'shell-top')+crack);
   delay(()=>{
-    if(!light.naturalWidth)stage.classList.add('flash');
+    const light=hatchLight();
     stage.append(light);
+    delay(()=>{
+      if(light.naturalWidth)return;
+      light.remove();
+      stage.classList.add('flash');
+    },180);
   },450);
   delay(()=>stage.append(baby.fallback||baby),680);
   delay(done,2080);
 }
 function hatchFirst(){
   if(!state.first)return;
+  prepareLight();
   greet().catch(()=>{if(game.dataset.page==='starter')speak('Hello!')});
   preparePartner(0,()=>{
     state.first=false;
@@ -225,7 +256,7 @@ function hatchFirst(){
     revealEgg(0,()=>{home(1,false);delay(()=>{home(0,false);HomeChat.welcome()},1200)});
   });
 }
-const hungerInterval=4*60*60*1000;
+const hungerInterval=2*60*60*1000;
 function fullness(id=state.pet,now=Date.now()){
   const record=state.fullness[id];
   if(!record){
@@ -261,8 +292,9 @@ function header(){
   return button('pets','a round eggicon','我的恐龙',img(HomeAssets.egg)+(n?div('count','',n):''))+
     button('open-map','a round map-icon','关卡地图',icon('map',42))+hungerMeter();
 }
+let afterBasket=null;
 function foodBasket(){
-  return '<div class="food-basket" role="status" aria-label="食物总数">'+
+  const basket='<button type="button" data-do="basket" class="food-basket" aria-label="我的食物" aria-describedby="basket-total" aria-expanded="false">'+
     '<svg viewBox="0 0 100 98"><path d="M15 57C15 -11 84 -11 84 57" fill="none" stroke="#86420e" stroke-width="12"/><path d="M15 55C15 -13 84 -13 84 55" fill="none" stroke="#ffca69" stroke-width="7"/></svg>'+
     img(snack(2),'','top:6%;left:43%;transform:rotate(20deg)')+
     img(snack(3),'','top:8%;left:12%;transform:rotate(-58deg)')+
@@ -270,15 +302,52 @@ function foodBasket(){
     '<svg viewBox="0 0 100 98"><defs><linearGradient id="weave"><stop stop-color="#bf5a0f"/><stop offset=".4" stop-color="#ffc45d"/><stop offset="1" stop-color="#b14b0d"/></linearGradient></defs>'+
     '<path fill="url(#weave)" stroke="#9f4a0d" stroke-width="3" d="M7 46Q50 59 93 46L82 82Q50 95 18 82Z"/><path d="M25 55L30 85M50 55V88M75 55L70 85M14 66Q50 78 86 66" fill="none" stroke="#924405" stroke-width="4" opacity=".55"/>'+
     '<path d="M6 47Q50 59 94 47" stroke="#884109" stroke-linecap="round" fill="none" stroke-width="14"/><path d="M6 45Q50 57 94 45" stroke="#ffb834" stroke-linecap="round" fill="none" stroke-width="10"/><path d="M6 43Q50 55 94 43" stroke="#ffdf86" stroke-linecap="round" fill="none" stroke-width="4"/></svg>'+
-    div('count','',totalFood())+'</div>';
+    '<span class="count" id="basket-total">'+totalFood()+'</span></button>';
+  return div('row basket-bar','',hungerMeter()+basket);
+}
+function foodItems(inBasket=false){
+  return foods.map((name,i)=>{
+    const n=state.bag[i];
+    return button('choose:'+i,n?'snack':'snack empty',name+' '+n+(n?'，点击喂食':inBasket?'':'，跟读获得'),
+      img(snack(i))+div('count','',n),'',inBasket&&!n);
+  }).join('');
 }
 function pantry(){
-  const items=foods.map((name,i)=>{
-    const n=state.bag[i];
-    return button('choose:'+i,n?'snack':'snack empty',name+' '+n+(n?'，点击喂食':'，跟读获得'),
-      img(snack(i))+div('count','',n));
-  }).join('');
-  return div('mid pantry','','<div class="snacks" role="group" aria-label="我的食物">'+items+'</div>');
+  return div('mid pantry','','<div class="snacks" role="group" aria-label="我的食物">'+foodItems()+'</div>');
+}
+function toggleBasket(){
+  const basket=game.querySelector('.food-basket');
+  if(!basket||busy)return;
+  const open=game.classList.toggle('basket-open');
+  basket.setAttribute('aria-expanded',String(open));
+  if(open){
+    cancelWordMic();
+    stopVoice();
+    clearRating();
+    // A finished map no longer has an active stop or a companion on the path.
+    if(!game.querySelector('.actor')){
+      game.insertAdjacentHTML('beforeend',idlePet(279,58,243));
+      game.lastElementChild.classList.add('basket-pet');
+      Motion.mount();
+    }
+    Motion.set(fullness()>1?0:4);
+    game.insertAdjacentHTML('beforeend','<section class="mid panel basket-panel" aria-label="喂恐龙">'+
+      button('basket','round basket-close','收起食物',icon('close',23))+
+      div('basket-grid','',foodItems(true))+'</section>');
+    game.querySelector('.basket-close').focus({preventScroll:true});
+    return;
+  }
+  game.querySelector('.basket-panel').remove();
+  if(game.querySelector('.basket-pet')){
+    game.querySelector('.basket-pet').remove();
+    Motion.mount();
+  }else Motion.set(game.dataset.page==='map'||fullness()>1?0:4);
+  basket.focus({preventScroll:true});
+  if(afterBasket){
+    const next=afterBasket;
+    afterBasket=null;
+    next();
+  }
 }
 let foodOffset=0;
 function foodEdges(strip){
@@ -330,7 +399,7 @@ function home(pose=0,auto=true,earned,stars){
     return preparePartner(state.pet,()=>home(pose,auto,earned,stars));
   invite=null;
   const happy=pose===1;
-  show('home',header()+settingsButton()+sh(506,237)+
+  show('home',header()+homeControls()+sh(506,237)+
     button('pat',happy?'a':'a idle-pet','摸摸'+pets[state.pet].name,happy?Motion.markup(state.pet,1):idlePet(),'top:214px;left:26px;width:348px')+
     pantry()+
     button('earn-food','mid row mainbtn','获得食物','获得食物'));
@@ -352,8 +421,9 @@ function pat(){
 }
 function feed(i,source){
   const target=game.querySelector('.actor');
-  if(!target||busy||!state.bag[i]||!HomeChat.accepts(i))return;
-  timers.forEach(clearTimeout);timers=[];
+  const inBasket=game.classList.contains('basket-open');
+  if(!target||busy||!state.bag[i]||(!inBasket&&!HomeChat.accepts(i)))return;
+  if(!inBasket){timers.forEach(clearTimeout);timers=[]}
   HomeChat.clear();
   stopVoice();stopMic();
   busy=true;
@@ -369,6 +439,12 @@ function feed(i,source){
   save();
   source.querySelector('.count').textContent=state.bag[i];
   source.classList.toggle('empty',!state.bag[i]);
+  if(inBasket){
+    game.querySelector('#basket-total').textContent=totalFood();
+    source.disabled=!state.bag[i];
+    source.setAttribute('aria-label',foods[i]+' '+state.bag[i]+(state.bag[i]?'，点击喂食':''));
+    updateHunger();
+  }
   clearRating();
   source.classList.add('served');
   Motion.set(2);
@@ -382,6 +458,19 @@ function feed(i,source){
       {transform:'translate('+dx+'px,'+dy+'px) scale(.64)',offset:.88},
       {transform:'translate('+dx+'px,'+dy+'px) scale(0)'}
     ],{duration:465,fill:'forwards'});
+  }
+  if(inBasket){
+    delay(()=>{
+      game.querySelector('.flying-food')?.remove();
+      source.classList.remove('served');
+      Motion.set(1);
+    },reduced.matches?100:Motion.duration[2]);
+    delay(()=>{
+      Motion.set(fullness()>1?0:4);
+      game.classList.remove('is-feeding');
+      busy=false;
+    },reduced.matches?280:Motion.duration[2]+Motion.duration[1]);
+    return;
   }
   delay(()=>{
     updateHunger();
@@ -612,6 +701,7 @@ const levelBadge=(c,top)=>mid('chip',top,'Level '+(c+1));
 function prize(c){
   const id=c+1;
   if(!pending(id))return map();
+  prepareLight();
   show('prize',homeBtn()+levelBadge(c,68)+title('新恐龙蛋',134)+startEgg(349,id)+
     button('hatch:'+id,'mid egg-hit','孵化'+pets[id].name,'','top:333px'),c);
 }
@@ -692,7 +782,7 @@ function movie(k,step,playing=false){
   }
   const back=button('map','round movie-nav movie-back','返回地图',icon('back',25));
   const skip=button('skip-video','round movie-nav movie-skip','跳过视频，进入学习',icon('back',25));
-  const expand=button('fullscreen','movie-expand','全屏播放',MovieView.symbol(false));
+  const expand=button('fullscreen','movie-expand','全屏播放',Fullscreen.symbol(false));
   const poster=button('watch','movie-poster','播放动画 '+episode.title,
     div('cover-label','',episode.title)+div('poster-play','',icon('play',44))+
     div('duration','',episode.time));
@@ -758,7 +848,11 @@ function repeatWord(){
     stopVoice();
     if(stars===3)celebrate();
     wordActions('complete','',stars,foodId);
-    delay(()=>step<2?learn(k,step+1):map(),1600);
+    const advance=()=>step<2?learn(k,step+1):map();
+    delay(()=>{
+      if(game.classList.contains('basket-open'))afterBasket=advance;
+      else advance();
+    },1600);
   },msg=>wordActions('retry',msg));
 }
 function cancelWordMic(){
@@ -849,6 +943,10 @@ function answer(i){
 
 game.addEventListener('click',event=>{
   if(game.matches('.hatching,.is-feeding'))return;
+  if(game.classList.contains('basket-open')&&!event.target.closest('.basket-panel,.food-basket')){
+    toggleBasket();
+    return;
+  }
   const el=event.target.closest('button[data-do]');
   if(!el || el.disabled || !game.contains(el))return;
   const [act,raw]=el.dataset.do.split(':'),i=Number(raw);
@@ -858,6 +956,8 @@ game.addEventListener('click',event=>{
     case 'home':home();break;
     case 'pets':collection();break;
     case 'settings':SaveFiles.open();break;
+    case 'basket':toggleBasket();break;
+    case 'site-screen':togglePageScreen();break;
     case 'pet':if(state.owned.includes(i)){
       const choose=()=>{state.pet=i;save();home()};
       if(Motion.prepared(i))choose();
@@ -895,7 +995,8 @@ game.addEventListener('click',event=>{
 });
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape'||document.querySelector('dialog[open]')||frame.hasAttribute('inert')||game.matches('.hatching,.is-feeding'))return;
-  if(MovieView.close())return;
+  if(MovieView.close()||pageIsFull())return;
+  if(game.classList.contains('basket-open'))return toggleBasket();
   const page=game.dataset.page;
   if(page==='learn')backToVideo();
   else if(page==='quiz'||page==='movie')map();

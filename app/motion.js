@@ -6,12 +6,35 @@ const Motion=(()=>{
   const poses=['idle','happy','eat','talk','hungry'];
   const duration=[2000,1180,1440,850,2000];
   const frameCounts=[60,48,48,36,60];
+  // Each guide clip is one transparent, six-row sheet. Keep the original
+  // assets available for comparison and as a fallback on a partial update.
+  const guideVersion=new URLSearchParams(location.search).get('guide');
+  const previousGuide=[
+    {size:576,count:54,ms:3000},
+    {size:544,count:24,ms:duration[1],hatch:.7},
+    {size:576,count:36,ms:duration[2],bite:7},
+    {size:640,count:30,ms:1060,rests:[5,10,17,18,29]},
+    {size:512,count:54,ms:3200}
+  ];
+  const alignedGuide=[
+    {size:576,count:54,ms:2250},
+    {size:576,count:36,ms:duration[1],hatch:0},
+    {size:576,count:36,ms:duration[2],bite:10},
+    {size:640,count:24,ms:960,rests:[0,5,12,23]},
+    {size:528,count:60,ms:2600}
+  ];
+  const guideClips=guideVersion==='previous'?previousGuide:alignedGuide;
+  const guideFallback=new Set();
+  const guide=(id,pose)=>id===0&&guideVersion!=='classic'&&!guideFallback.has(pose);
+  const guideSuffix=guideClips===previousGuide?'-jm.webp?v=1':'-jm2.webp?v=1';
   const mouths=[[.68,.35],[.72,.35],[.76,.46],[.79,.37],[.75,.27],[.79,.34],
     [.81,.46],[.72,.28],[.73,.40],[.70,.37],[.80,.28]];
+  if(guide(0,2)&&guideClips===alignedGuide)mouths[0]=[.685,.4];
   let current=null,raf=0,activeId=-1;
   const sheets=new Map();
   // Use the same detailed frames on high-density phones and larger displays.
-  const file=(id,pose,quick)=>'actions/'+id+'-'+poses[pose]+(quick?'-start.webp':'.webp?v=2');
+  const file=(id,pose,quick)=>'actions/'+id+'-'+poses[pose]+
+    (quick?'-start.webp':guide(id,pose)?guideSuffix:'.webp?v=2');
   function markup(id,pose=0,width='100%',left,top){
     const placed=left!==undefined;
     const style=placed?'width:'+width+'px;left:'+left+'px;top:'+top+'px':'width:'+width;
@@ -40,10 +63,11 @@ const Motion=(()=>{
       return cached;
     }
     const image=new Image();
-    const size=quick?160:(id?304:362);
-    const count=quick?(id?10:12):frameCounts[pose];
+    const clip=!quick&&guide(id,pose)?guideClips[pose]:null;
+    const size=clip?.size??(quick?160:(id?304:362));
+    const count=clip?.count??(quick?(id?10:12):frameCounts[pose]);
     const cols=quick?(id?5:4):count/6;
-    const item={image,size,cols,count,quick,pose};
+    const item={image,size,cols,count,quick,pose,clip};
     sheets.set(key,item);
     image.decoding='async';
     image.fetchPriority=priority;
@@ -97,10 +121,19 @@ const Motion=(()=>{
         image.src=pose===4?'hungry.webp':'pet'+id+'-'+pose+'.webp';
         await image.decode();
       }else{
+        const load=async item=>{
+          item.progress=f=>progress(pose,f);
+          const ok=await item.ready;
+          item.progress=null;
+          return ok;
+        };
         const item=sheet(id,pose,false,'high');
-        item.progress=f=>progress(pose,f);
-        const ok=await item.ready;
-        item.progress=null;
+        let ok=await load(item);
+        if(!ok&&item.clip&&activeId===id&&!reduced.matches){
+          guideFallback.add(pose);
+          if(pose===2)mouths[0]=[.68,.35];
+          ok=await load(sheet(id,pose,false,'high'));
+        }
         if(!ok)throw Error('Missing action '+id+'/'+pose);
       }
       progress(pose,1);
@@ -115,7 +148,7 @@ const Motion=(()=>{
     const ctx=canvas.getContext('2d');
     item.ready.then(ok=>{
       if(ok&&ctx){
-        draw({sheet:item,ctx,last:-1},id ? .5 : 1/3);
+        draw({sheet:item,ctx,last:-1},item.clip?.hatch??(id ? .5 : 1/3));
       }else{
         const image=new Image();
         image.alt='';
@@ -243,18 +276,19 @@ const Motion=(()=>{
     if(!run?.node.isConnected||!run.sheet||document.hidden)return;
     const {pose,id}=run;
     const elapsed=Math.max(0,now-run.start);
-    let t=elapsed/duration[pose];
+    let t=elapsed/(run.sheet.clip?.ms??duration[pose]);
     if(run.release){
       // Finish the nearest part of the syllable when the audio stops mid-frame.
       const f=(now-run.release.time)/run.release.length;
       if(f>=1){set(0);return}
       const from=run.release.phase;
-      t=from+((from<.5?0:1)-from)*Math.max(0,f);
+      const end=run.release.end??(from<.5?0:1);
+      t=from+(end-from)*Math.max(0,f);
     }else if(pose===1||pose===2){
       if(t>=1){set(0);return}
       // Food arrives at 450 ms. All ten sheets put the wide jaw at different keys.
       if(pose===2){
-        const bite=[.23,.33,.50,.50,.31,.33,.17,.33,.33,.17,.5][id];
+        const bite=run.sheet.clip?run.sheet.clip.bite/run.sheet.count:[.23,.33,.50,.50,.31,.33,.17,.33,.33,.17,.5][id];
         t=elapsed<450?bite*elapsed/450:bite+(1-bite)*(elapsed-450)/(duration[2]-450);
       }
     }else t%=1;
@@ -276,6 +310,13 @@ const Motion=(()=>{
     else if(current.pose===3&&!current.release){
       if(!current.sheet||document.hidden)return set(0);
       const phase=current.last/current.sheet.count;
+      if(current.sheet.clip){
+        // Finish the current mouth movement without rewinding the whole gesture.
+        const next=current.sheet.clip.rests.find(n=>n>=current.last);
+        current.release={phase,end:next/current.sheet.count,time:performance.now(),
+          length:Math.min(160,Math.max(45,(next-current.last)*32))};
+        return;
+      }
       current.release={phase,time:performance.now(),length:Math.max(40,Math.min(phase,1-phase)*360)};
     }
   }

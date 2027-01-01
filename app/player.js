@@ -5,15 +5,28 @@
 const nativeMovieStart=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
   (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
 
-// Fullscreen belongs to our stage. The Bilibili frame stays locked, and its
-// original browsing context (including playback position) is never replaced.
-const MovieView=(()=>{
-  let stage=null,hideTimer;
+const Fullscreen=(()=>{
   const active=()=>document.fullscreenElement||document.webkitFullscreenElement;
+  async function enter(node){
+    if(node.requestFullscreen)return node.requestFullscreen({navigationUI:'hide'});
+    if(node.webkitRequestFullscreen)return node.webkitRequestFullscreen();
+    throw new Error('Fullscreen unavailable');
+  }
+  async function exit(){
+    if(document.exitFullscreen)return document.exitFullscreen();
+    if(document.webkitExitFullscreen)return document.webkitExitFullscreen();
+    throw new Error('Fullscreen exit unavailable');
+  }
   const symbol=expanded=>'<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="'+
     (expanded?'M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5':'M8 3H3v5m18 0V3h-5M3 16v5h5m8 0h5v-5')+'"/></svg>';
+  return {active,enter,exit,symbol};
+})();
+
+// Keep the Bilibili frame mounted while changing the size of its stage.
+const MovieView=(()=>{
+  let stage=null,hideTimer;
   function updateButton(button,on){
-    button.innerHTML=symbol(on);
+    button.innerHTML=Fullscreen.symbol(on);
     button.setAttribute('aria-label',on?'退出全屏':'全屏播放');
     button.setAttribute('aria-pressed',String(on));
   }
@@ -26,9 +39,7 @@ const MovieView=(()=>{
     }
   }
   function exitNative(node){
-    if(active()!==node)return;
-    const exit=document.exitFullscreen||document.webkitExitFullscreen;
-    try{exit?.call(document)?.catch(()=>{})}catch{}
+    if(Fullscreen.active()===node)Fullscreen.exit().catch(()=>{});
   }
   function close(){
     if(!stage)return false;
@@ -50,19 +61,16 @@ const MovieView=(()=>{
     updateButton(button,true);
     for(const type of ['pointermove','pointerdown','focusin'])node.addEventListener(type,reveal);
     reveal();
-    // The in-page layout also works when system fullscreen is unavailable.
-    const request=node.requestFullscreen||node.webkitRequestFullscreen;
-    if(!request)return;
-    try{
-      request.call(node)?.then(()=>{if(stage!==node)exitNative(node)}).catch(()=>{});
-    }catch{}
+    // Reuse page fullscreen so closing the video never exits the game view.
+    if(Fullscreen.active())return;
+    Fullscreen.enter(node).then(()=>{if(stage!==node)exitNative(node)}).catch(()=>{});
   }
   function changed(){
-    if(stage&&active()!==stage)close();
+    if(stage&&Fullscreen.active()!==stage)close();
   }
   document.addEventListener('fullscreenchange',changed);
   document.addEventListener('webkitfullscreenchange',changed);
-  return {toggle,close,reveal,symbol};
+  return {toggle,close,reveal};
 })();
 
 // The external player exposes no reliable play/end events. Count only foreground

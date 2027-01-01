@@ -77,14 +77,19 @@ body:has([data-page=talk]) #notice{bottom:40%;z-index:5}
 .satiety i:not(.filled) path:first-child{fill:#ffffff16;stroke:#fff9dcad}
 .satiety i:not(.filled) path+path{display:none}
 .wide .satiety{top:calc(254px - var(--extra-y));right:calc(-155px - var(--extra-x))}
-.settings-icon{top:27px;right:calc(16px - var(--extra-x));width:58px;height:58px}
+.settings-icon,.screen-icon{top:27px;right:calc(16px - var(--extra-x));width:58px;height:58px}
+.screen-icon{right:calc(80px - var(--extra-x))}
+.screen-icon svg{width:31px;height:31px}
 .wide .settings-icon{top:calc(243px - var(--extra-y));right:calc(-155px - var(--extra-x))}
+.wide .screen-icon{top:calc(243px - var(--extra-y));right:calc(-86px - var(--extra-x))}
 /* Reduce only the top icons visually, retaining the original touch area. */
-:is(.eggicon,.map-icon,.settings-icon){transform:scale(.85);overflow:visible}
-:is(.eggicon,.map-icon,.settings-icon)::before{content:"";position:absolute;inset:-8.5px;border-radius:50%}
-[data-page=home] .satiety{right:calc(86px - var(--extra-x));padding-inline:8px;gap:2px}
-#frame:not(.wide) [data-page=home] .satiety svg{width:22px}
-.wide [data-page=home] .satiety{right:calc(-80px - var(--extra-x))}
+:is(.eggicon,.map-icon,.settings-icon,.screen-icon){transform:scale(.85);overflow:visible}
+:is(.eggicon,.map-icon,.settings-icon,.screen-icon)::before{content:"";position:absolute;inset:-8.5px;border-radius:50%}
+#frame:not(.wide) [data-page=home] .map-icon{left:calc(84px - var(--extra-x))}
+#frame:not(.wide) [data-page=home] .satiety{right:50%;transform:translateX(50%);padding-inline:5px;gap:1px}
+#frame:not(.wide) [data-page=home] .satiety svg{width:clamp(17px,calc(17px + var(--extra-x) / 3),24px)}
+.wide [data-page=home] .satiety{right:calc(-12px - var(--extra-x));padding-inline:8px;gap:2px}
+.wide [data-page=home] .satiety svg{width:20px}
 .bubble{width:max-content;max-width:368px;min-width:224px;padding:5px 18px;gap:13px;color:#173f34;font:900 32px "Arial Rounded MT Bold",Arial,sans-serif;letter-spacing:-.7px;white-space:normal}
 .bubble .speech-text{min-width:0;line-height:1.17;text-wrap:balance;overflow-wrap:anywhere}
 .row svg,.speak{flex:none}
@@ -150,12 +155,36 @@ body:has([data-page=talk]) #notice{bottom:40%;z-index:5}
 @keyframes reward-ring{0%{opacity:0;transform:scale(.36)}30%{opacity:1}100%{opacity:0;transform:scale(1.4)}}
 @keyframes star-swap{38%{transform:scale(1.18)}100%{transform:scale(0) rotate(45deg)}}
 @keyframes stars-away{to{opacity:0}}
-.food-basket{position:absolute;pointer-events:none;width:68px;height:66px;top:17px;right:calc(21px - var(--extra-x));filter:drop-shadow(0 3px 2px #65370966)}
+.basket-bar{position:absolute;top:17px;right:calc(21px - var(--extra-x))}
+.basket-bar .satiety{position:static;padding:6px 5px;gap:1px}
+.basket-bar .satiety svg{width:17px;height:17px}
+.food-basket{position:relative;width:68px;height:66px;filter:drop-shadow(0 3px 2px #65370966)}
 .food-basket svg,.food-basket img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .food-basket img{width:51%;height:51%}
 .food-basket .count{right:-6px;bottom:-4px;padding:0 5px;font-size:17px}
-.wide .food-basket{top:calc(236px - var(--extra-y));right:calc(-155px - var(--extra-x))}
+.wide .basket-bar{top:calc(236px - var(--extra-y));right:calc(-155px - var(--extra-x))}
+.wide .basket-bar .satiety{padding-inline:8px;gap:2px}
+.wide .basket-bar .satiety svg{width:20px;height:20px}
+.basket-open .food-basket{filter:drop-shadow(0 0 6px #fff9b0) drop-shadow(0 3px 2px #65370966)}
+.basket-open :is(.context,.lesson-actions),.wide .basket-open .word,
+.basket-open[data-page=map]>:not(.actor,.basket-bar,.basket-panel,.flying-food){visibility:hidden}
+#game.basket-open[data-page=map]>.actor{width:279px!important;left:58px!important;top:243px!important}
+.wide .basket-open[data-page=map]>.actor{transform:translate(-182px,62px)}
+.basket-panel{top:559px;width:326px;padding:22px 18px;z-index:4}
+.wide .basket-panel{top:340px;left:354px}
+.basket-close{position:absolute;right:-18px;top:-23px;width:43px;height:43px;z-index:1}
+.basket-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 14px}
+.basket-grid .snack{touch-action:manipulation;border-radius:23px;background:#eff5d7;box-shadow:inset 0 2px 3px #50722230,0 3px #d1dda7}
+.basket-grid .snack:before{display:none}
+.basket-grid .snack.empty{background:#f3f0df;box-shadow:inset 0 2px 3px #83643520,0 3px #e8e2ca}
+.basket-grid .snack:not(:disabled):active{transform:scale(.94)}
 [data-page=learn]:has(.rating) .progress{display:none}
+#frame:not(.wide) [data-page=learn] :is(.progress,.rating){left:min(50%,calc(136px + var(--extra-x)))}
+@media(max-aspect-ratio:7/10){
+  #frame [data-page=learn] .rating{top:31px}
+  #frame [data-page=learn] .stars{gap:2px;padding:3px 5px 5px}
+  #frame [data-page=learn] .stars svg{width:28px;height:28px}
+}
 :is([data-page=home],[data-page=talk]) .rating{top:124px;width:max-content}
 :is([data-page=home],[data-page=talk]) .stars{gap:8px}
 :is([data-page=home],[data-page=talk]) .stars svg{width:55px;height:55px}
@@ -218,15 +247,20 @@ body:has(.wide [data-page=talk]) #notice{bottom:76%}
 .wide .horizontal{display:block}.wide .route{display:none}
 .wide [data-page=map] .chip{top:254px!important}
 .wide [data-page=map] .turn{top:251px}
+.wide [data-page=map] .turn.prev{left:60px}
+.wide [data-page=map] .turn.next{right:60px}
 .wide [data-page=map] .node{top:var(--y)!important;left:var(--x)!important}
 .wide [data-page=map] .pet{top:calc(var(--active-y) - 136px)!important;left:calc(var(--active-x) - 53px)!important;width:108px!important}
 .wide .nest-end{left:435px!important;top:373px!important}
 .wide .progress{top:244px!important}
-.wide [data-page=learn] :is(.pet,.shade){translate:-182px 62px}
-.wide [data-page=learn] .word{left:354px;top:289px!important}
-.wide .context{left:354px;top:408px!important}
+/* Older tablet browsers ignore the standalone translate property. */
+.wide [data-page=learn] .pet{transform:translate(-182px,62px)}
+.wide [data-page=learn] .shade{transform:translate(-182px,40px)}
+.wide [data-page=learn] .word{left:354px;top:310px!important;min-height:84px;padding:8px 16px}
+.wide [data-page=learn] .context{left:354px;top:415px!important;height:109px}
 .wide [data-page=learn] .lesson-actions{left:354px;top:549px}
-.wide .lesson-actions:has(.word-hint){top:566px}
+.wide [data-page=learn] .word-hint{top:-13px;bottom:auto}
+.wide [data-page=learn] .word-hint + .word-mic{margin-top:21px}
 .wide [data-page=quiz] .word{left:74px;top:323px!important}
 .wide [data-page=quiz] .pet{translate:-134px 180px}
 .wide .question{top:303px!important;left:227px!important}
@@ -344,7 +378,8 @@ body:has(.wide [data-page=talk]) #notice{bottom:76%}
 
 /* Three independent layers for the nest, reusable light and hatchling. */
 .hatching :is(.hand,.egg-hit){visibility:hidden}
-.opening{pointer-events:none;z-index:2}
+.opening{pointer-events:none;z-index:2;filter:none}
+.opening .egg-base{filter:drop-shadow(0 8px 4px #5c370c45)}
 .opening .shell{z-index:4;animation:rock-egg .45s ease-in-out;transform-origin:50% 95%;--split:0% 52%,16% 43%,28% 54%,45% 42%,58% 53%,74% 42%,84% 52%,100% 45%}
 .opening .shell>*,.opening .hatch-light,.opening .newborn{position:absolute;inset:0;width:100%;height:100%}
 .opening .shell-bottom{clip-path:polygon(var(--split),100% 100%,0 100%)}
@@ -365,7 +400,7 @@ body:has(.wide [data-page=talk]) #notice{bottom:76%}
 .flying-food{position:absolute;pointer-events:none;z-index:6;filter:drop-shadow(0 3px 3px #88430555)}
 .served:not(.empty){opacity:.35}
 .is-feeding button{pointer-events:none}
-.hatching .settings-icon{visibility:hidden}
+.hatching :is(.settings-icon,.screen-icon){visibility:hidden}
 
 /* Keep the parent controls at readable sizes outside the scaled play area. */
 .save-panel{width:min(396px,92vw);padding:20px 18px 23px;color:#174e3e;
