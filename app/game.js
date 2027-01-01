@@ -513,15 +513,22 @@ function highlightPractice(text,range){
   mark.textContent=text.slice(start,start+len);
   line.replaceChildren(text.slice(0,start),mark,text.slice(start+len));
 }
+function speechLines(text,meaning,lesson=false){
+  // Keep the translation outside the span replaced by pronunciation feedback.
+  const size=text.length>15?23:text.length>11?27:32;
+  return div('speak','',icon('sound',28))+'<span class="speech-lines">'+
+    '<span lang="en" class="'+(lesson?'phrase':'speech-text')+'"'+(lesson?' style="font-size:'+size+'px"':'')+'>'+text+'</span>'+
+    (meaning?'<span lang="zh-CN" class="translation">'+meaning+'</span>':'')+'</span>';
+}
 function talk(foodId){
   requestedFood=foodId;
   const pool=Math.random()<.8?state.recent.slice(-9):state.recent;
   // A new child can ask for food before completing their first lesson.
   invite=state.review[0]??(pool.length?pool[Math.floor(Math.random()*pool.length)]:0);
-  const text=phraseById(invite)[0];
+  const [text,meaning]=phraseById(invite);
   show('talk',header()+sh(506,237)+idlePet(348,26,214)+
-    button('replay','mid panel bubble row','再听一次 '+text,
-      div('speak','',icon('sound',28))+'<span lang="en" class="speech-text">'+text+'</span>',
+    button('replay','mid panel bubble row','再听一次 '+text+' '+meaning,
+      speechLines(text,meaning),
       'top:118px;font-size:'+(text.length>18?21:text.length>13?23:text.length>10?27:32)+'px')+
     pantry()+
     followButton(text,'',true));
@@ -746,11 +753,10 @@ function picture([text,meaning,sign],small=false){
     const count=Number(sign),size=small?(count>3?41:46):(count>3?47:69);
     return div('apples','--cols:'+Math.min(count,3)+';--apple:'+size+'px',img(snack(0)).repeat(count));
   }
-  return div('symbol','',sign)+div('meaning','',meaning);
+  return div('symbol','',sign)+(small?div('meaning','',meaning):'');
 }
-function wordBar(text){
-  return button('again','mid panel row word','再听一遍 '+text,div('speak','',icon('sound',28))+
-    div('phrase','font-size:'+(text.length>15?23:text.length>11?27:32)+'px',text),'top:126px');
+function wordBar(text,meaning=''){
+  return button('again','mid panel row word','再听一遍 '+text+' '+meaning,speechLines(text,meaning,true),'top:126px');
 }
 let study=null, sample=null;
 function enterLesson(k){
@@ -866,9 +872,9 @@ function learn(k,step){
   state.resume[c]={k,step,mode:'learn',episode:lessonIndex(c,k)};save();
   const entry=phraseById(id);
   sample=entry[0];
-  show('learn',circle('back-video','返回本关视频','back')+progress(step,3)+foodBasket()+wordBar(sample)+sh(492,224)+
+  show('learn',circle('back-video','返回本关视频','back')+progress(step,3)+foodBasket()+wordBar(sample,entry[1])+sh(492,224)+
     idlePet(279,58,243)+
-    button('meaning','mid panel row context','听中文 '+entry[1],picture(entry),'top:542px')+
+    button('meaning','mid panel row context','听中文 '+entry[1],picture(entry)+icon('sound',26),'top:542px')+
     '<div class="mid row lesson-actions" aria-live="polite"></div>',c);
   wordActions();
   speak(sample);
@@ -919,6 +925,8 @@ function answer(i){
   const cards=game.querySelectorAll('.question');
   cards.forEach(card=>card.disabled=true);
   const n=queue.shift();
+  // Reveal the translation only after the child has chosen an answer.
+  game.querySelector('.word').outerHTML=wordBar(sample,lessons[5*c+n].focus[1]);
   if(i!==answer){
     cards[i].classList.add('retry');
     cards[answer].classList.add('correct');

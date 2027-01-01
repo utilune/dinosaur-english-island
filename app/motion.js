@@ -31,9 +31,17 @@ const Motion=(()=>{
     {size:608,count:48,ms:1920,rests:[10,11,19,20,27,28,44,47]},
     {size:528,count:54,ms:2600}
   ];
+  const triceratops=[
+    {size:528,count:54,ms:2400},
+    {size:576,count:36,ms:duration[1],hatch:0},
+    {size:576,count:36,ms:duration[2],bite:7},
+    {size:608,count:30,ms:1320,rests:[3,4,5,6,19,20,27,29]},
+    {size:528,count:54,ms:2600}
+  ];
   const clips=[
     guideVersion==='classic'?null:guideVersion==='previous'?previousGuide:alignedGuide,
-    params.get('trex')==='classic'?null:trex
+    params.get('trex')==='classic'?null:trex,
+    params.get('triceratops')==='classic'?null:triceratops
   ];
   const fallback=new Set();
   function clipFor(id,pose){
@@ -45,6 +53,7 @@ const Motion=(()=>{
   const originalMouths=mouths.slice();
   if(clips[0]===alignedGuide)mouths[0]=[.685,.4];
   if(clips[1]===trex)mouths[1]=[.695,.39];
+  if(clips[2]===triceratops)mouths[2]=[.76,.49];
   let current=null,raf=0,activeId=-1;
   const sheets=new Map();
   // Use the same detailed frames on high-density phones and larger displays.

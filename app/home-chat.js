@@ -1,6 +1,52 @@
 'use strict';
 // Companion speech never creates a practice card or changes lesson progress.
 const HomeChat=(()=>{
+  // Reuse the lesson translations for phrases shared with the course.
+  const meanings=new Map(lessons.flatMap(lesson=>lesson.words));
+  for(const [line,meaning] of Object.entries({
+    'Good evening!':'晚上好！',
+    'Hello, my friend!':'你好，我的朋友！',
+    'Can I have a snack?':'我能吃点零食吗？',
+    'Can you feed me?':'你能喂我吃东西吗？',
+    "Let's eat!":'开饭啦！',
+    "I'm so hungry!":'我好饿呀！',
+    'My tummy is full.':'我的小肚子饱啦。',
+    "I'm full, thank you!":'我吃饱啦，谢谢你！',
+    'No more, thanks!':'够啦，谢谢！',
+    'That was yummy!':'刚才的真好吃！',
+    'I love apples!':'我爱吃苹果！',
+    'I like meat!':'我喜欢吃肉！',
+    'I like leaves!':'我喜欢吃树叶！',
+    'I love carrots!':'我爱吃胡萝卜！',
+    'I like fish!':'我喜欢吃鱼！',
+    'I love bananas!':'我爱吃香蕉！',
+    'That tickles!':'好痒呀！',
+    'Give me a hug!':'抱抱我吧！',
+    'High five!':'击个掌吧！',
+    "Let's play!":'我们一起玩吧！',
+    'Can you jump?':'你会跳吗？',
+    'Can you clap?':'你会拍手吗？',
+    'Did you sleep well?':'你睡得好吗？',
+    'Time to get up!':'该起床啦！',
+    'How was your day?':'你今天过得怎么样？',
+    'Sleep well!':'好好睡一觉吧！',
+    'See you tomorrow!':'明天见！',
+    'I missed you!':'我好想你呀！',
+    "Let's read a book!":'我们一起看书吧！',
+    "You're my friend!":'你是我的朋友！',
+    'An apple, please!':'请给我一个苹果！',
+    'Some meat, please!':'请给我一点肉！',
+    'Some leaves, please!':'请给我几片树叶！',
+    'A carrot, please!':'请给我一根胡萝卜！',
+    'Some fish, please!':'请给我一点鱼肉！',
+    'A banana, please!':'请给我一根香蕉！',
+    'Can I have an apple?':'我能吃个苹果吗？',
+    'Can I have some meat?':'我能吃点肉吗？',
+    'Can I have some leaves?':'我能吃点树叶吗？',
+    'Can I have a carrot?':'我能吃根胡萝卜吗？',
+    'Can I have some fish?':'我能吃点鱼吗？',
+    'Can I have a banana?':'我能吃根香蕉吗？'
+  }))meanings.set(line,meaning);
   const hungry=["I'm hungry.",'Can I have a snack?','Can you feed me?', "Let's eat!", "I'm so hungry!"];
   const full=["I'm full.",'My tummy is full.',"I'm full, thank you!",'No more, thanks!','That was yummy!'];
   const taste=["It's yummy!",'Thank you!','I like it.'];
@@ -94,9 +140,9 @@ const HomeChat=(()=>{
     button.type='button';
     button.className='mid panel bubble row home-line';
     button.dataset.do='replay-chat';
-    button.innerHTML=div('speak','',icon('sound',28))+'<span class="speech-text" lang="en"></span>';
-    button.querySelector('.speech-text').textContent=text;
-    button.setAttribute('aria-label','再听一次 '+text);
+    const meaning=meanings.get(text);
+    button.innerHTML=speechLines(text,meaning);
+    button.setAttribute('aria-label','再听一次 '+text+' '+meaning);
     button.style.fontSize=(text.length>18?21:text.length>13?23:text.length>10?27:32)+'px';
     bubble=button;
     game.append(button);
