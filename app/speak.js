@@ -10,6 +10,16 @@ function prepareVoice(progress){
     packSource=URL.createObjectURL(data);
   });
 }
+// Extra recordings stay out of the home preload. Preload during the first
+// blue-egg video, or on demand when a saved game resumes on a practice card.
+let blueSource,blueDownload;
+function prepareBlue(){
+  if(HomeAssets.local)blueSource=bluePack.url;
+  if(blueSource)return Promise.resolve(blueSource);
+  return blueDownload??=HomeAssets.blob(bluePack.url)
+    .then(blob=>blueSource=URL.createObjectURL(blob))
+    .catch(()=>{blueDownload=null;return null});
+}
 // Optional home-only speech is cached separately so it cannot block a lesson.
 let homeSource=homeVoiceURL,homeDownload;
 function prepareHomeVoice(){
@@ -53,7 +63,9 @@ function stopVoice() {
 function demonstrate(text,slow=false){
   const words=Array.from(text.matchAll(/[a-z]+(?:['’][a-z]+)*/gi));
   if(words.length<2||typeof wordSegments==='undefined')return speak(text,slow);
-  const ranges=words.map(w=>wordSegments[w[0].toLowerCase().replace('’',"'")]);
+  const keys=words.map(w=>w[0].toLowerCase().replace('’',"'"));
+  const ranges=keys.map(key=>wordSegments[key]||bluePack.words[key]);
+  const needsBlue=keys.some(key=>!wordSegments[key]);
   if(ranges.some(r=>!r))return speak(text,slow);
   stopVoice();
   const token=voiceRun;
@@ -73,7 +85,7 @@ function demonstrate(text,slow=false){
       if(token!==voiceRun)return;
       if(index===words.length)return whole();
       const word=words[index],range=ranges[index];
-      playSegment(source,range,1,()=>{
+      playSegment(wordSegments[keys[index]]?source:blueSource,range,1,()=>{
         if(!line)return;
         const mark=document.createElement('mark');
         mark.textContent=word[0];
@@ -86,11 +98,12 @@ function demonstrate(text,slow=false){
     }
     next();
   }
-  if(wordSource)start(wordSource);
+  if(wordSource&&(!needsBlue||blueSource))start(wordSource);
   else{
     // A slow or missing optional download must not stall the lesson.
     voiceTimer=setTimeout(whole,1800);
-    prepareWords().then(start);
+    Promise.all([prepareWords(),needsBlue?prepareBlue():true])
+      .then(([words,blue])=>start(blue&&words));
   }
 }
 async function playSegment(source,[start,end],rate,onStart,onEnd,onError){
@@ -119,8 +132,9 @@ function speak(text, slow=false, lang='en-US', {gate=false}={}) {
   stopVoice();
   const token=voiceRun;
   const extra=lang==='en-US'&&homeSpeech[text];
-  const source=extra?homeSource:packSource;
-  const range=extra?[extra.start,extra.end]:lang==='zh-CN' && typeof meaningSegments!=='undefined'
+  const addition=lang==='zh-CN'?bluePack.chinese[text]:bluePack.english[text];
+  const source=extra?homeSource:addition?blueSource:packSource;
+  const range=extra?[extra.start,extra.end]:addition?addition:lang==='zh-CN' && typeof meaningSegments!=='undefined'
     ? meaningSegments[text]
     : lang==='en-US' && voiceSegments[samples[text]];
   function fallback() {
@@ -136,7 +150,31 @@ function speak(text, slow=false, lang='en-US', {gate=false}={}) {
     speechSynthesis.speak(line);
   }
   if(!range)return gate?Promise.reject(new Error('Missing greeting')):fallback();
-  const started=playSegment(source,range,slow ? 0.76 : 1,null,stopVoice,gate?null:fallback);
+  const cues=lang==='en-US'&&bluePack.cues[text];
+  const letters=cues&&game.querySelector('.phrase .sounds');
+  const rate=letters?(slow ? .62 : .78):slow ? .76 : 1;
+  function lightLetters(){
+    if(!letters)return;
+    const start=range[0];
+    // Cue times are in hundredths of a second in the actual recording.
+    [...letters.children].forEach((letter,i)=>{
+      const from=cues[Math.min(i,cues.length-2)]/100;
+      const end=cues[Math.min(i+1,cues.length-1)]/100;
+      const duration=Math.max(.16,end-from)*1000/rate;
+      const delay=(start+from-playerVoice.currentTime)*1000/rate;
+      if(letter.animate&&!reduced.matches)letter.animate([
+        {background:'#ffed99',transform:'translateY(-1px)'},
+        {background:'#ffbe2e',color:'#573607',transform:'translateY(-4px)'},
+        {background:'#ffed99',transform:'translateY(-1px)'}
+      ],{duration,delay});
+    });
+  }
+  const play=src=>{
+    if(token!==voiceRun)return;
+    if(!src)return fallback();
+    return playSegment(src,range,rate,lightLetters,stopVoice,gate?null:fallback);
+  };
+  const started=source?play(source):prepareBlue().then(play);
   if(gate)return started;
   started.catch(e=>{if(e.name!=='AbortError')fallback()});
 }
@@ -156,6 +194,7 @@ function normalize(text){
     .replace(/\byou're\b/g,'you are').replace(/\bwhat's\b/g,'what is')
     .replace(/\bit's\b/g,'it is').replace(/\bhow's\b/g,'how is')
     .replace(/\bdon't\b/g,'do not').replace(/\bokay\b/g,'ok')
+    .replace(/\b10\b/g,'ten')
     .replace(/\b[0-9]\b/g,n=>['zero','one','two','three','four','five','six','seven','eight','nine'][n])
     .replace(/[^a-z ]/g,'').trim().replace(/ +/g,' ');
 }

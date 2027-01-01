@@ -9,14 +9,15 @@ const SaveFiles=(()=>{
   const table=(v,n,test)=>record(v)&&Object.entries(v).every(([k,item])=>
     String(+k)===k&&num(+k,n-1)&&test(item,+k));
   function checked(data){
+    data=extendSave(data);
     if(!record(data)||typeof data.first!=='boolean'||!ids(data.owned,pets.length)||
-      !data.owned.includes(0)||!data.owned.includes(data.pet)||!num(data.chapter,9)||
+      !data.owned.includes(0)||!data.owned.includes(data.pet)||!num(data.chapter,chapters.length-1)||
       !num(data.cursor)||!list(data.bag,foods.length,n=>num(n))||
-      !list(data.steps,50,n=>num(n,3))||!list(data.tests,10,t=>ids(t,5))||
-      !ids(data.recent,150)||!ids(data.review,150)||
-      !table(data.wordRewards,50,n=>num(n,foods.length-1))||!table(data.misses,150,n=>num(n,2))||
+      !list(data.steps,lessons.length,n=>num(n,3))||!list(data.tests,chapters.length,(t,c)=>ids(t,lessonCount(c)))||
+      !ids(data.recent,lessons.length*3)||!ids(data.review,lessons.length*3)||
+      !table(data.wordRewards,lessons.length,n=>num(n,foods.length-1))||!table(data.misses,lessons.length*3,n=>num(n,2))||
       !table(data.fullness,pets.length,r=>record(r)&&num(r.value,5)&&num(r.at,8640000000000000))||
-      !table(data.resume,10,(r,c)=>record(r)&&num(r.k,4)&&num(r.step,2)&&
+      !table(data.resume,chapters.length,(r,c)=>record(r)&&num(r.k,lessonCount(c)-1)&&num(r.step,2)&&
         (r.mode==='movie'||(r.mode==='learn'&&r.episode===lessonIndex(c,r.k)))))throw Error('Invalid save');
     const result=newState();
     for(const field of Object.keys(result))result[field]=data[field];
@@ -76,7 +77,7 @@ const SaveFiles=(()=>{
   }
   function summary(data){
     const completed=data.steps.filter(n=>n===3).length;
-    const stats=data.first?'从第一颗蛋开始':'Level '+(data.chapter+1)+' · 已完成 '+completed+'/50 关';
+    const stats=data.first?'从第一颗蛋开始':'Level '+(data.chapter+1)+' · 已完成 '+completed+'/'+lessons.length+' 关';
     const time=data.savedAt?new Date(data.savedAt).toLocaleString('zh-CN',{hour12:false}):'';
     return '<div class="save-detail">'+img(data.first?eggForLevel(1):dragon(data.pet),'save-avatar')+
       '<div><strong>'+(data.first?'未孵化':pets[data.pet].name+' · '+data.owned.length+' 只恐龙')+

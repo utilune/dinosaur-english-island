@@ -6,17 +6,8 @@ const Motion=(()=>{
   const poses=['idle','happy','eat','talk','hungry'];
   const duration=[2000,1180,1440,850,2000];
   const frameCounts=[60,48,48,36,60];
-  // Each video clip is one transparent, six-row sheet. Keep the original
-  // assets available for comparison and as a fallback on a partial update.
-  const params=new URLSearchParams(location.search);
-  const guideVersion=params.get('guide');
-  const previousGuide=[
-    {size:576,count:54,ms:3000},
-    {size:544,count:24,ms:duration[1],hatch:.7},
-    {size:576,count:36,ms:duration[2],bite:7},
-    {size:640,count:30,ms:1060,rests:[5,10,17,18,29]},
-    {size:512,count:54,ms:3200}
-  ];
+  // One six-row sheet per pose. A constant scale pivots around the feet,
+  // preserving jumps, head movement and the timing of each full-body clip.
   const alignedGuide=[
     {size:576,count:54,ms:2250},
     {size:576,count:36,ms:duration[1],hatch:0},
@@ -47,7 +38,7 @@ const Motion=(()=>{
   ];
   const brachiosaurus=[
     {size:544,count:54,ms:2500},
-    {size:576,count:36,ms:duration[1],hatch:0},
+    {size:576,count:36,ms:duration[1],scale:0.95,hatch:0},
     {size:576,count:36,ms:duration[2],bite:11},
     {size:640,count:48,ms:1920,rests:[8,9,10,11,15,16,17,26,27,43,44,45,47]},
     {size:528,count:54,ms:2600}
@@ -73,40 +64,64 @@ const Motion=(()=>{
     {size:640,count:30,ms:1250,rests:[0,8,9,10,11,18,19,20,21,29]},
     {size:528,count:48,ms:2500}
   ];
-  const clips=[
-    guideVersion==='classic'?null:guideVersion==='previous'?previousGuide:alignedGuide,
-    params.get('trex')==='classic'?null:trex,
-    params.get('triceratops')==='classic'?null:triceratops,
-    params.get('stegosaurus')==='classic'?null:stegosaurus,
-    params.get('brachiosaurus')==='classic'?null:brachiosaurus,
-    params.get('velociraptor')==='classic'?null:velociraptor,
-    params.get('ankylosaurus')==='classic'?null:ankylosaurus,
-    params.get('parasaurolophus')==='classic'?null:parasaurolophus
+  const dilophosaurus=[
+    {size:512,count:48,ms:2580},
+    {size:576,count:48,ms:duration[1],scale:0.96,hatch:0},
+    {size:576,count:48,ms:duration[2],bite:11},
+    {size:640,count:48,ms:1740,rests:[0,1,2,3,4,20,21,22,23,24,25,26,27,28,44,45,46,47]},
+    {size:528,count:48,ms:2500}
   ];
-  const fallback=new Set();
-  function clipFor(id,pose){
-    const clip=clips[id]?.[pose];
-    return fallback.has(clip)?null:clip;
-  }
-  const mouths=[[.68,.35],[.72,.35],[.76,.46],[.79,.37],[.75,.27],[.79,.34],
-    [.81,.46],[.72,.28],[.73,.40],[.70,.37],[.80,.28]];
-  const originalMouths=mouths.slice();
-  if(clips[0]===alignedGuide)mouths[0]=[.685,.4];
-  if(clips[1]===trex)mouths[1]=[.695,.39];
-  if(clips[2]===triceratops)mouths[2]=[.76,.49];
-  if(clips[3]===stegosaurus)mouths[3]=[.794,.435];
-  if(clips[4]===brachiosaurus)mouths[4]=[.804,.337];
-  if(clips[5]===velociraptor)mouths[5]=[.804,.422];
-  if(clips[6]===ankylosaurus)mouths[6]=[.774,.514];
-  if(clips[7]===parasaurolophus)mouths[7]=[.78,.37];
+  const clips=[alignedGuide,trex,triceratops,stegosaurus,brachiosaurus,
+    velociraptor,ankylosaurus,parasaurolophus,dilophosaurus];
+  const mouths=[[.685,.4],[.695,.39],[.76,.49],[.794,.435],[.804,.337],[.804,.422],
+    [.774,.514],[.78,.37],[.74,.42],[.70,.37],[.80,.28],
+    [.79,.345],[.81,.53],[.778,.456],[.80,.283],[.83,.42],[.76,.267],
+    [.80,.59],[.744,.39],[.824,.555],[.753,.40]];
+  // Levels 11–20 use the local full-body interpolation pipeline.
+  const localClip=[
+    {size:352,count:48,ms:2150},{size:352,count:36,ms:duration[1],hatch:1/3},
+    {size:352,count:36,ms:duration[2],bite:12},
+    {size:352,count:30,ms:1170,rests:[0,10,15,25,29]},{size:352,count:48,ms:2400}
+  ];
+  const ground=id=>id===0 ? .916 : clips[id]||id>=11 ? .924 : .947;
+  // Portraits have different padding. [scale, original foot line] in
+  // thousandths, measured against the visible area of the matching clip.
+  const portraits=[
+    [[954,913],[760,993],[800,972],[938,914],[1013,881]],
+    [[910,933],[782,991],[835,978],[863,957],[947,898]],
+    [[940,914],[810,987],[923,924],[940,913],[1006,884]],
+    [[971,893],[831,961],[908,905],[923,896],[1019,862]],
+    [[800,989],[804,970],[832,951],[879,951],[841,948]],
+    [[875,946],[803,986],[857,921],[893,932],[878,912]],
+    [[805,918],[899,888],[877,883],[934,864],[892,890]],
+    [[921,933],[830,962],[835,954],[810,987],[927,903]],
+    [[868,943],[775,989],[839,937],[903,937],[916,909]],
+    [[915,967],[1055,925],[1027,907],[1017,921],[996,923]],
+    [[937,988],[1042,936],[1004,930],[1040,925],[993,942]]
+  ];
   let current=null,raf=0,activeId=-1;
   const sheets=new Map();
+  // Retire only our obsolete animation downloads after the first scene is ready.
+  document.addEventListener('island-ready',async()=>{
+    if(location.protocol==='file:'||!('caches' in window))return;
+    try{
+      const cache=await caches.open('dino-island-home-v1');
+      const dir=new URL('actions/',document.baseURI).href;
+      for(const request of await cache.keys()){
+        if(!request.url.startsWith(dir))continue;
+        const name=request.url.slice(dir.length).split('?')[0];
+        const match=/^(10|[0-9])-(idle|happy|eat|talk|hungry)(-jm|-start)?\.webp$/.exec(name);
+        if(!match)continue;
+        const [,id,,suffix]=match;
+        if(suffix==='-start'||(!suffix&&clips[id])||(suffix==='-jm'&&id==='0'))
+          await cache.delete(request);
+      }
+    }catch{/* Storage may be unavailable in private browsing. */}
+  },{once:true});
   // Use the same detailed frames on high-density phones and larger displays.
-  function file(id,pose,quick){
+  function file(id,pose){
     const base='actions/'+id+'-'+poses[pose];
-    if(quick)return base+'-start.webp';
-    if(!clipFor(id,pose))return base+'.webp?v=2';
-    return base+(clips[id]===alignedGuide?'-jm2.webp?v=1':'-jm.webp?v=1');
+    return base+(id===0?'-jm2.webp?v=1':clips[id]?'-jm.webp?v=1':'.webp?v='+(pets[id].artVersion??2));
   }
   function markup(id,pose=0,width='100%',left,top){
     const placed=left!==undefined;
@@ -114,9 +129,14 @@ const Motion=(()=>{
     return '<span class="pet actor'+(placed?' a':'')+'" data-actor="'+id+'" data-pose="'+poses[pose]+'" style="'+style+'" aria-hidden="true">'+
       (reduced.matches?still(id,pose):'')+'</span>';
   }
+  const portraitFile=(id,pose)=>pose===4&&id<11?'hungry.webp':dragon(id,pose);
   function still(id,pose){
-    if(pose===4)return '<span class="hungry"><img alt="" draggable="false" src="hungry.webp" style="left:-'+(id%4)*100+'%;top:-'+Math.floor(id/4)*100+'%"></span>';
-    return '<img draggable="false" alt="" src="pet'+id+'-'+pose+'.webp">';
+    if(id>=11)return '<img draggable="false" alt="" src="'+portraitFile(id,pose)+'">';
+    const [factor,foot]=portraits[id][pose],scale=factor/1000;
+    const shift=ground(id)-foot/1000*scale;
+    const style='transform-origin:50% 0;transform:translateY('+shift*100+'%) scale('+scale+')';
+    if(pose===4)return '<span class="hungry" style="'+style+'"><img alt="" draggable="false" src="hungry.webp" style="left:-'+(id%4)*100+'%;top:-'+Math.floor(id/4)*100+'%"></span>';
+    return '<img draggable="false" alt="" style="'+style+'" src="'+portraitFile(id,pose)+'">';
   }
   function releaseSheets(){
     if(current?.sheet)current.sheet=null;
@@ -126,28 +146,22 @@ const Motion=(()=>{
     }
     sheets.clear();
   }
-  // Small previews and detailed frames share the same normalized timeline.
-  function sheet(id,pose,quick,priority){
+  function sheet(id,pose){
     if(activeId!==id){releaseSheets();activeId=id}
-    const key=file(id,pose,quick);
-    const cached=sheets.get(key);
-    if(cached){
-      if(priority==='high')cached.image.fetchPriority=priority;
-      return cached;
-    }
+    const key=file(id,pose);
+    if(sheets.has(key))return sheets.get(key);
     const image=new Image();
-    const clip=quick?null:clipFor(id,pose);
-    const size=clip?.size??(quick?160:(id?304:362));
-    const count=clip?.count??(quick?(id?10:12):frameCounts[pose]);
-    const cols=quick?(id?5:4):count/6;
-    const item={image,size,cols,count,quick,pose,clip};
+    const clip=id>=11?localClip[pose]:clips[id]?.[pose];
+    const size=clip?.size??304,count=clip?.count??frameCounts[pose],cols=count/6;
+    const scale=clip?.scale??1;
+    const item={image,size,cols,count,clip,scale,top:Math.round(size*ground(id)*(1-scale))};
     sheets.set(key,item);
     image.decoding='async';
-    image.fetchPriority=priority;
+    image.fetchPriority='high';
     item.ready=(async()=>{
       let url;
       try{
-        if(!quick&&location.protocol!=='file:'&&typeof HomeAssets!=='undefined'){
+        if(location.protocol!=='file:'&&typeof HomeAssets!=='undefined'){
           const data=await HomeAssets.blob(key,f=>item.progress?.(f));
           if(sheets.get(key)!==item)return false;
           // Pin the decoded pixels until the child changes pets. Large <img>
@@ -170,29 +184,25 @@ const Motion=(()=>{
       item.band=band;
       item.loaded=true;
       return true;
-    })().catch(()=>{
-      if(sheets.get(key)===item){
-        sheets.delete(key);
-        item.bitmap?.close();
-        if(item.bitmap||image.src.startsWith('blob:'))HomeAssets.discard(key);
+    })().catch(async()=>{
+      if(sheets.get(key)!==item)return false;
+      item.bitmap?.close();
+      item.bitmap=null;
+      if(typeof HomeAssets!=='undefined')await HomeAssets.discard(key);
+      if(sheets.get(key)!==item)return false;
+      // A missing download must not block hatching or switch animation sets.
+      try{
+        image.src=portraitFile(id,pose);
+        await image.decode();
+        if(sheets.get(key)!==item)return false;
+        item.still=true;
+        item.loaded=true;
+        return true;
+      }catch{
+        if(sheets.get(key)===item)sheets.delete(key);
+        return false;
       }
-      return false;
     });
-    return item;
-  }
-  // Both the first visible frame and preloading must agree on the same fallback.
-  async function detailSheet(id,pose,priority,progress){
-    let item=sheet(id,pose,false,priority);
-    if(progress)item.progress=progress;
-    if(!await item.ready){
-      if(!item.clip||activeId!==id||reduced.matches)return null;
-      fallback.add(item.clip);
-      if(pose===2)mouths[id]=originalMouths[id];
-      item=sheet(id,pose,false,priority);
-      if(progress)item.progress=progress;
-      if(!await item.ready)return null;
-    }
-    item.progress=null;
     return item;
   }
   // All five poses stay available across feeds and page changes. Switching
@@ -200,36 +210,38 @@ const Motion=(()=>{
   let preparedStill=-1;
   function prepared(id){
     if(reduced.matches)return preparedStill===id;
-    return poses.every((_,pose)=>sheets.get(file(id,pose,false))?.loaded);
+    return poses.every((_,pose)=>sheets.get(file(id,pose))?.loaded);
   }
   function prepare(id,progress){
     return Promise.all(poses.map(async(_,pose)=>{
       if(reduced.matches){
         const image=new Image();
-        image.src=pose===4?'hungry.webp':'pet'+id+'-'+pose+'.webp';
+        image.src=portraitFile(id,pose);
         await image.decode();
       }else{
-        const item=await detailSheet(id,pose,'high',f=>progress(pose,f));
-        if(!item)throw Error('Missing action '+id+'/'+pose);
+        const item=sheet(id,pose);
+        item.progress=f=>progress(pose,f);
+        const ok=await item.ready;
+        item.progress=null;
+        if(!ok)throw Error('Missing action '+id+'/'+pose);
       }
       progress(pose,1);
     })).then(()=>{if(reduced.matches)preparedStill=id});
   }
   function newborn(id){
     // The hatch and the happy animation share the same download.
-    const item=sheets.get(file(id,1,false))||sheet(id,1,true,'high');
+    const item=sheet(id,1);
     const canvas=document.createElement('canvas');
     canvas.width=canvas.height=item.size;
     canvas.className='newborn';
     const ctx=canvas.getContext('2d');
     item.ready.then(ok=>{
-      if(ok&&ctx){
+      if(ok&&ctx&&!item.still){
         draw({sheet:item,ctx,last:-1},item.clip?.hatch??(id ? .5 : 1/3));
       }else{
-        const image=new Image();
-        image.alt='';
-        image.className='newborn';
-        image.src='pet'+id+'-1.webp';
+        const image=document.createElement('span');
+        image.className='actor newborn';
+        image.innerHTML=still(id,1);
         if(canvas.isConnected)canvas.replaceWith(image);
         else canvas.fallback=image;
       }
@@ -240,8 +252,6 @@ const Motion=(()=>{
     cancelAnimationFrame(raf);
     if(!current)return;
     clearTimeout(current.poster);
-    clearTimeout(current.upgrade);
-    clearTimeout(current.retry);
   }
   function mount(){
     cancelPending();
@@ -261,88 +271,51 @@ const Motion=(()=>{
   function play(run){
     cancelPending();
     const {node,id,pose}=run,serial=++run.serial;
-    run.canvas?.removeAttribute('data-quality');
     const live=()=>current===run&&node.isConnected&&run.serial===serial&&!reduced.matches;
     run.start=performance.now();
     run.last=-1;
     run.sheet=null;
     run.release=null;
+    run.ready=null;
     if(reduced.matches){
       node.innerHTML=still(id,pose);
       return;
     }
+    const item=sheet(id,pose);
     function poster(){
       if(live()&&!run.sheet)node.innerHTML=still(id,pose);
     }
-    function use(item){
-      if(!live()||!item.loaded||run.sheet===item||run.sheet?.quick===false)return;
+    function use(){
+      if(!live())return false;
+      clearTimeout(run.poster);
       const canvas=run.canvas||(run.canvas=document.createElement('canvas'));
       const ctx=canvas.getContext('2d');
-      if(!ctx){poster();return}
-      if(!run.sheet&&(pose===0||pose===4))run.start=performance.now();
-      clearTimeout(run.poster);
-      clearTimeout(run.retry);
+      if(!ctx||item.still){
+        poster();
+        if(pose===1||pose===2)run.poster=setTimeout(()=>{if(live())set(0)},duration[pose]);
+        return true;
+      }
+      if(pose===0||pose===4)run.start=performance.now();
       run.sheet=item;
       run.ctx=ctx;
       if(canvas.width!==item.size||canvas.height!==item.size)canvas.width=canvas.height=item.size;
-      canvas.dataset.quality=item.quick?'start':'full';
-      run.last=-1;
-      cancelAnimationFrame(raf);
+      canvas.dataset.quality='full';
       if(document.hidden)draw(run,0);
       else tick(performance.now());
       if(live()&&canvas.parentNode!==node)node.replaceChildren(canvas);
+      return true;
     }
-    const full=sheets.get(file(id,pose,false));
-    if(full?.loaded){use(full);return}
-    // The initial home screen stays covered until the complete current pose is drawn.
-    // Skip the preview sheet and static fallback while the loader is visible.
-    if(document.getElementById('loading')&&node.closest('[data-page=home]')){
-      run.ready=detailSheet(id,pose,'high').then(detail=>{
-        if(detail)use(detail);
-        return live()&&run.sheet===detail&&run.last>=0;
-      });
-      return;
-    }
-    // Do not wait for window.load, background art, other poses or the voice pack.
-    const first=sheet(id,pose,true,'high');
-    let upgrading=false;
-    function upgrade(){
-      if(!live()||upgrading)return;
-      upgrading=true;
-      detailSheet(id,pose,'low').then(detail=>{
-        if(detail)return use(detail);
-        if(!live()||run.sheet)return;
-        // One fresh attempt if neither size was available. The still
-        // portrait remains usable even when the connection is lost.
-        run.retry=setTimeout(()=>{
-          if(!live()||run.sheet)return;
-          const retry=sheet(id,pose,true,'high');
-          retry.ready.then(ok=>{if(ok)use(retry)});
-        },2000);
-      });
-    }
-    function begin(ok){
-      if(!live())return;
-      if(!ok){poster();upgrade();return}
-      use(first);
-      if(!live())return;
-      clearTimeout(run.upgrade);
-      run.upgrade=setTimeout(upgrade,100);
-    }
-    if(first.loaded)begin(true);
-    else{
-      // Recover even if a CDN request stalls without an error.
-      run.poster=setTimeout(poster,700);
-      run.upgrade=setTimeout(upgrade,1600);
-      first.ready.then(begin);
-    }
+    if(item.loaded){run.ready=Promise.resolve(use());return}
+    if(!node.firstChild&&!document.getElementById('loading'))run.poster=setTimeout(poster,700);
+    run.ready=item.ready.then(ok=>ok&&use());
   }
   function draw(run,phase){
-    const {size,cols,image,count,band}=run.sheet;
+    const {size,cols,image,count,band,scale=1,top=0}=run.sheet;
     const n=Math.min(count-1,Math.floor(phase*count));
     if(run.last===n)return;
     run.ctx.clearRect(0,0,size,size);
-    run.ctx.drawImage(run.sheet.bitmap||image,n%cols*band,Math.floor(n/cols)*size,band,size,(size-band)/2,0,band,size);
+    const width=band*scale;
+    run.ctx.drawImage(run.sheet.bitmap||image,n%cols*band,Math.floor(n/cols)*size,band,size,(size-width)/2,top,width,size*scale);
     run.last=n;
   }
   function tick(now){
@@ -360,9 +333,9 @@ const Motion=(()=>{
       t=from+(end-from)*Math.max(0,f);
     }else if(pose===1||pose===2){
       if(t>=1){set(0);return}
-      // Food arrives at 450 ms. All ten sheets put the wide jaw at different keys.
+      // Food arrives at 450 ms, synchronized to the open jaw.
       if(pose===2){
-        const bite=run.sheet.clip?run.sheet.clip.bite/run.sheet.count:[.23,.33,.50,.50,.31,.33,.17,.33,.33,.17,.5][id];
+        const bite=run.sheet.clip?run.sheet.clip.bite/run.sheet.count:(id===9 ? .17 : .5);
         t=elapsed<450?bite*elapsed/450:bite+(1-bite)*(elapsed-450)/(duration[2]-450);
       }
     }else t%=1;

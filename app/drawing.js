@@ -34,7 +34,7 @@ const sparks=(dy=0)=>[[83,321,31],[58,431,19],[314,358,31],[324,491,19],[123,288
 const hand=(x,y)=>at('hand',x,y,'<svg width="78" height="87" viewBox="0 0 86 96"><defs><linearGradient id="hh" x2="0" y2="1"><stop offset="50%" stop-color="#fff"/><stop offset="1" stop-color="#ffd193"/></linearGradient></defs><g transform="rotate(-25 40 40)"><circle cx="32" cy="18" r="19" fill="#ffdd44" stroke="white" stroke-width="3"/><circle cx="32" cy="18" r="10" fill="#f57c1c"/><path d="M24 84V75C18 70 6 53 8 48C11 40 16 42 25 50V19C25 10 39 10 39 19V41C41 30 53 32 54 42C56 35 67 38 67 47C71 41 79 45 79 52Q79 67 69 78V85Q44 93 24 84Z" fill="url(#hh)" stroke="#8a481f" stroke-width="3" stroke-linejoin="round"/></g></svg>')
 const aura=y=>mid('glow',y)+mid('rays',y)
 // Level numbers are one-based. Append higher tier limits in ascending order.
-const eggTiers=[{through:10,src:'egg-mint.webp'},{through:11,src:'egg-sky.webp'}]
+const eggTiers=[{through:10,src:'egg-mint.webp'},{through:20,src:'egg-sky.webp'}]
 const eggForLevel=level=>(eggTiers.find(tier=>level<=tier.through)??eggTiers[0]).src
 const eggPlatform='egg-platform.webp'
 const startEgg=(y,level=1)=>aura(y-89)+sh(y+217,285)+
@@ -43,5 +43,7 @@ const startEgg=(y,level=1)=>aura(y-89)+sh(y+217,285)+
 const track='M86 305 C170 277 300 313 300 391 S86 412 86 477 S300 496 300 563 S86 584 86 649 Q155 717 298 709'
 const road='<svg class="a route" width="400" height="866">'+['#80450c5c','#e8a55b','#ffda85'].map((c,i)=>'<path d="'+track+'" stroke="'+c+'" fill="none" stroke-width="'+(32-i*3)+'" stroke-linecap="round" transform="translate(0 '+(4-i*2)+')"/>').join('')+'<path d="'+track+'" fill="none" stroke="#fffefa" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="10 14"/></svg>'
 const wideRoad=road.replace('a route','a horizontal').replaceAll(track,'M-98 472 C-40 472 -35 532 20 532 S84 472 140 472 S204 532 260 532 S324 472 380 472 Q437 472 500 495');
+const blueRoad=road.replaceAll(track,'M300 284 C300 343 86 307 86 366 S300 389 300 448 S86 471 86 530 S300 553 300 612 S86 635 86 694 Q86 771 298 764')+
+  road.replace('a route','a horizontal').replaceAll(track,'M-115 466 C-65 466 -65 540 -15 540 S35 466 85 466 S135 540 185 540 S235 466 285 466 S335 540 385 540 Q445 540 500 495');
 const progress=(n,count)=>mid('progress',41,Array.from({length:count},(_,i)=>'<i class="'+(i===n?'now':i<n?'fill':'')+'"></i>').join(''))
 

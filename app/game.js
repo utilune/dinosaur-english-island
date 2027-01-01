@@ -3,7 +3,6 @@ const game=document.querySelector('#game'), frame=document.querySelector('#frame
 const key='skyenglish.ten.v1';
 const slotKey=id=>id===1?key:key+'.slot.'+id;
 let activeSlot=1;
-const dragon=(id,pose=0)=>'pet'+id+'-'+pose+'.webp';
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 // Reuse the download, but start a fresh animation on arrival and on cracking.
 const lightFile=location.protocol==='file:'?'hatch-light.webp':'hatch-light-small.webp?v=jm1';
@@ -43,12 +42,22 @@ const closeBtn=()=>circle('home','关闭','close',324,29);
 const backBtn=()=>circle('map','回地图','back');
 const totalFood=()=>state.bag.reduce((a,b)=>a+b,0);
 const times=(n,fn)=>Array.from({length:n},(_,i)=>fn(i));
-const lessonIndex=(c,k)=>5*c+k;
-function openChapter(){
-  const first=state.tests.findIndex(t=>t.length<5);
-  return first<0?9:first;
+// Keep the first 50 lessons and their practice IDs stable for existing saves.
+const lessonCount=c=>c<10?5:6;
+const lessonIndex=(c,k)=>Math.min(c,10)*5+Math.max(0,c-10)*6+k;
+const chapterForCard=id=>id<150?Math.floor(id/15):10+Math.floor((id-150)/18);
+function extendSave(data){
+  if(Array.isArray(data?.steps)&&data.steps.length===50&&Array.isArray(data.tests)&&data.tests.length===10){
+    return {...data,steps:data.steps.concat(times(lessons.length-50,()=>0)),
+      tests:data.tests.concat(times(chapters.length-10,()=>[]))};
+  }
+  return data;
 }
-const passed=c=>state.tests[c].length===5;
+function openChapter(){
+  const first=state.tests.findIndex((t,c)=>t.length<lessonCount(c));
+  return first<0?chapters.length-1:first;
+}
+const passed=c=>state.tests[c].length===lessonCount(c);
 const done=(c,k)=>state.steps[lessonIndex(c,k)]===3;
 const pending=id=>id>0 && passed(id-1) && !state.owned.includes(id);
 const maxAttempts=2;
@@ -62,7 +71,7 @@ function deferPractice(data,id){
 function restorePractice(data){
   for(const [id,count] of Object.entries(data.misses)){
     if(count<maxAttempts)continue;
-    const card=Number(id),c=Math.floor(card/15),resume=data.resume[c];
+    const card=Number(id),c=chapterForCard(card),resume=data.resume[c];
     deferPractice(data,card);
     if(resume?.mode==='learn'&&lessonIndex(c,resume.k)*3+resume.step===card){
       finishCard(data,{...resume,c,id:card});
@@ -76,15 +85,15 @@ function phraseById(id){
 }
 function newState(){
   return {first:true,pet:0,owned:[0],bag:foods.map(()=>0),chapter:0,
-    fullness:{},wordRewards:{},misses:{},review:[],steps:times(50,()=>0),tests:times(10,()=>[]),recent:[],resume:{},cursor:0};
+    fullness:{},wordRewards:{},misses:{},review:[],steps:times(lessons.length,()=>0),tests:times(chapters.length,()=>[]),recent:[],resume:{},cursor:0};
 }
 function readState(){
   const fresh=newState();
   try{
     const selected=Number(localStorage.getItem(key+'.active'));
     if(Number.isSafeInteger(selected)&&selected>1&&localStorage.getItem(slotKey(selected)))activeSlot=selected;
-    const current=JSON.parse(localStorage.getItem(slotKey(activeSlot)));
-    if(current && current.steps?.length===50 && current.tests?.length===10 && current.bag?.length===6){
+    const current=extendSave(JSON.parse(localStorage.getItem(slotKey(activeSlot))));
+    if(current && current.steps?.length===lessons.length && current.tests?.length===chapters.length && current.bag?.length===6){
       // The previous fourth stop contained two sets of three practice cards.
       for(const position of Object.values(current.resume||{})){
         if(position.k===3 && position.step>=3){position.k=4;position.step-=3}
@@ -195,7 +204,7 @@ function show(page,content,bg=0){
   game.classList.remove('hatching','is-feeding','basket-open');
   afterBasket=null;
   game.dataset.page=page;
-  setScene(bg);
+  setScene(bg%10);
   game.innerHTML=content;
   Motion.mount();
   document.body.scrollTop=0;
@@ -287,7 +296,7 @@ function updateHunger(){
 setInterval(updateHunger,60000);
 function header(){
   const n=pets.filter((_,i)=>pending(i)).length;
-  return button('pets','a round eggicon','我的恐龙',img(HomeAssets.egg)+(n?div('count','',n):''))+
+  return button('pets','a round eggicon','我的恐龙',img(eggForLevel(state.chapter+1))+(n?div('count','',n):''))+
     button('open-map','a round map-icon','关卡地图',icon('map',42))+hungerMeter();
 }
 let afterBasket=null;
@@ -689,8 +698,9 @@ function tile(id){
 }
 function collection(){
   show('pets',button('home','backdrop','返回首页','')+title('我的恐龙',127)+closeBtn()+
-    mid('panel list many',222,pets.map((_,id)=>tile(id)).join('')+
-      button('pet-map','tile mystery','高等级恐龙蛋，打开关卡地图',img(eggForLevel(pets.length),'collection-egg'))));
+    mid('panel list many',222,pets.map((_,id)=>tile(id)).join('')));
+  const grid=game.querySelector('.many'),selected=grid.querySelector('.sel');
+  if(selected)grid.scrollTop=Math.max(0,selected.offsetTop-grid.clientHeight/2+selected.offsetHeight/2);
 }
 function hatch(id){
   if(!pending(id))return;
@@ -710,17 +720,23 @@ function prize(c){
     button('hatch:'+id,'mid egg-hit','孵化'+pets[id].name,'','top:333px'),c);
   playHatchLight(game.querySelector('.eggbig'));
 }
-const points=[[86,305],[300,391],[86,477],[300,563],[86,649]];
+const maps={
+  5:{points:[[86,305],[300,391],[86,477],[300,563],[86,649]],egg:[231,602],
+    wide:[[-98,472],[20,532],[140,472],[260,532],[380,472]],path:road+wideRoad},
+  6:{points:[[300,284],[86,366],[300,448],[86,530],[300,612],[86,694]],egg:[231,657],
+    wide:[[-115,466],[-15,540],[85,466],[185,540],[285,466],[385,540]],path:blueRoad}
+};
 function map(c=state.chapter){
   if(c<0||c>openChapter())return;
   state.chapter=c;save();
+  const {points,wide:nodes,egg:eggPosition,path}=maps[lessonCount(c)];
   const finished=passed(c);
   const resume=state.resume[c];
   const next=resume ? resume.k : points.findIndex((_,k)=>!done(c,k));
   const ready=points.every((_,k)=>done(c,k));
   const turn=(dir,label)=>button('chapter:'+(c+dir),'a round turn '+(dir<0?'prev':'next'),label,icon('back',25));
   let body=homeBtn()+foodBasket()+levelBadge(c,107)+
-    (c>0?turn(-1,'上一章'):'')+(c<openChapter()?turn(1,'下一章'):'')+road+wideRoad;
+    (c>0?turn(-1,'上一章'):'')+(c<openChapter()?turn(1,'下一章'):'')+path;
   points.forEach(([x,y],k)=>{
     const ok=done(c,k),active=k===next;
     const enabled=ok||active||k===0||done(c,k-1);
@@ -734,9 +750,9 @@ function map(c=state.chapter){
     img(eggPlatform,'map-nest')+(hatched
       ?img(dragon(c+1),'nest-pet')+div('doneBadge','',icon('check',21))
       :img(eggForLevel(c+1),'map-egg')),
-    xy(231,602),!ready&&!finished);
+    xy(...eggPosition),!ready&&!finished);
   show('map',body,c);
-  const nodes=[[-98,472],[20,532],[140,472],[260,532],[380,472]];
+
   game.querySelectorAll('.node').forEach((node,i)=>{
     const [x,y]=nodes[i];
     node.style.setProperty('--x',x+'px');node.style.setProperty('--y',y+'px');
@@ -746,12 +762,15 @@ function map(c=state.chapter){
     }
   });
 }
+const swatches={red:'#f34140',blue:'#2486ee',green:'#35b456',yellow:'#ffda17',pink:'#ff94bb',purple:'#9d57da'};
 function picture([text,meaning,sign],small=false){
   const label=div('meaning','',meaning);
-  if(/^[1-6]$/.test(sign)){
-    const count=Number(sign),size=small?(count>3?41:46):(count>3?47:69);
-    return div('apples','--cols:'+Math.min(count,3)+';--apple:'+size+'px',img(snack(0)).repeat(count))+(small?'':label);
+  if(/^(?:[1-9]|10)$/.test(sign)){
+    const count=Number(sign),size=count>6?(small?27:29):small?(count>3?41:46):(count>3?47:69);
+    return div('apples','--cols:'+(count>6?Math.ceil(count/2):Math.min(count,3))+';--apple:'+size+'px',img(snack(0)).repeat(count))+(small?'':label);
   }
+  const color=swatches[text];
+  if(color)return div('swatch','background-color:'+color)+label;
   return div('symbol','',sign)+label;
 }
 function wordBar(text,meaning=''){
@@ -779,6 +798,7 @@ function leaveMovie(){
 }
 function movie(k,step,playing=false){
   const c=state.chapter,index=lessonIndex(c,k);
+  if(c>=10)prepareBlue();
   const episode=episodes[index];
   study={c,k,step,id:index*3+step};
   if(!done(c,k)||state.resume[c]?.k===k){
@@ -867,6 +887,7 @@ function cancelWordMic(){
 }
 function learn(k,step){
   const c=state.chapter,id=lessonIndex(c,k)*3+step;
+  if(c>=10)prepareBlue();
   study={c,k,step,id};
   state.resume[c]={k,step,mode:'learn',episode:lessonIndex(c,k)};save();
   const entry=phraseById(id);
@@ -875,6 +896,14 @@ function learn(k,step){
     idlePet(279,58,243)+
     button('meaning','mid panel row context','听中文 '+entry[1],picture(entry),'top:542px')+
     '<div class="mid row lesson-actions" aria-live="polite"></div>',c);
+  const phonics=lessons[lessonIndex(c,k)].phonics;
+  if(phonics&&step===0){
+    const line=game.querySelector('.phrase');
+    const blend=phonics.includes('-');
+    const parts=blend?[...sample]:[sample[0],sample.slice(1)];
+    line.innerHTML='<span class="sounds">'+parts.map((letter,i)=>
+      '<span class="'+(blend?(i===1?'vowel':''):(i===0?'onset':''))+'">'+letter+'</span>').join('')+'</span>';
+  }
   wordActions();
   if(step===0&&lessons[lessonIndex(c,k)].words.some(([s])=>s.includes(' ')))prepareWords();
   demonstrate(sample);
@@ -899,23 +928,37 @@ let quiz;
 function exam(){
   const c=state.chapter;
   if(pending(c+1))return prize(c);
-  if(!passed(c)&&points.some((_,k)=>!done(c,k)))return;
+  if(!passed(c)&&maps[lessonCount(c)].points.some((_,k)=>!done(c,k)))return;
   const replay=passed(c), correct=replay?[]:state.tests[c];
-  quiz={c,replay,correct,queue:times(5,i=>i).filter(i=>!correct.includes(i))};
+  quiz={c,replay,correct,queue:times(lessonCount(c),i=>i).filter(i=>!correct.includes(i))};
   ask();
 }
 function ask(){
-  const {c,queue,correct}=quiz, n=queue[0], index=5*c+n;
+  const {c,queue,correct}=quiz, n=queue[0], index=lessonIndex(c,n);
   const target=lessons[index].focus;
   sample=target[0];
-  const numbers=Number(target[2]);
-  const other=numbers?(numbers===3?[1,2]:[numbers===5?6:5,4]).map(v=>['',String(v),String(v)]):
-    randomOrder(lessons.slice(5*c,5*c+5).map(l=>l.focus).filter(f=>f!==target&&!Number(f[2]))).slice(0,2);
-  const choices=randomOrder([target,...other]);
-  quiz.answer=choices.indexOf(target);
-  const cards=choices.map((entry,i)=>button('pick:'+i,'a glass row question',entry[1],picture(entry,true),
+  const count=lessonCount(c),group=lessons.slice(lessonIndex(c,0),lessonIndex(c,count));
+  const sound=lessons[index].phonics;
+  const number=Number(target[2]);
+  const other=number?randomOrder(times(c>=11?10:6,i=>i+1).filter(v=>v!==number&&Math.abs(v-number)<=2))
+    .slice(0,2).map(v=>['',String(v),String(v)]):
+    randomOrder(group.map(l=>l.focus).filter(f=>f!==target)).slice(0,2);
+  // Early phonics: hear the word and find the initial letter. Later: complete
+  // its missing vowel. Do not show the spelling until the child has answered.
+  const blend=sound?.includes('-');
+  const answer=sound?(blend?sample[1]:sound):target;
+  // In cup and kite, c and k sound the same. Don't make them competing choices.
+  const distractors=sound?randomOrder((blend?[...'aeiou']:group.map(l=>l.phonics))
+    .filter(v=>v!==answer&&!('ck'.includes(answer)&&'ck'.includes(v)))).slice(0,2):other;
+  const choices=randomOrder([answer,...distractors]);
+  quiz.answer=choices.indexOf(answer);
+  const cards=choices.map((entry,i)=>button('pick:'+i,'a glass row question',sound?entry:entry[1],
+    sound?div('sound-option','',entry):picture(entry,true),
     xy(...[[29,436],[209,436],[119,609]][i]))).join('');
-  show('quiz',backBtn()+progress(correct.length,5)+wordBar(sample)+idlePet(166,117,249)+cards,c);
+  const prompt=sound?button('again','mid panel row word','再听一遍',
+    div('speak','',icon('sound',28))+div('sound-cue','',blend?sample[0]+' _ '+sample[2]:'_ '+sample.slice(1)),
+    'top:126px'):wordBar(sample);
+  show('quiz',backBtn()+progress(correct.length,count)+prompt+idlePet(166,117,249)+cards,c);
   speak(sample);
 }
 function answer(i){
@@ -926,7 +969,7 @@ function answer(i){
   cards.forEach(card=>card.disabled=true);
   const n=queue.shift();
   // Reveal the translation only after the child has chosen an answer.
-  game.querySelector('.word').outerHTML=wordBar(sample,lessons[5*c+n].focus[1]);
+  game.querySelector('.word').outerHTML=wordBar(sample,lessons[lessonIndex(c,n)].focus[1]);
   if(i!==answer){
     cards[i].classList.add('retry');
     cards[answer].classList.add('correct');
@@ -942,7 +985,7 @@ function answer(i){
   if(!replay){
     if(!queue.length){
       delete state.resume[c];
-      state.chapter=Math.min(c+1,9);
+      state.chapter=Math.min(c+1,chapters.length-1);
     }
     save();
   }

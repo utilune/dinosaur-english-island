@@ -477,3 +477,11 @@ body:has(.wide [data-page=talk]) #notice{bottom:76%}
   .save-panel label{margin:10px 0}
 }
 
+
+/* Blue egg lessons */
+.swatch{width:68px;height:68px;border-radius:50%;box-shadow:inset 0 6px 10px #ffffff6b,inset 0 -6px 8px #5124142b,0 3px 2px #62411922}
+.sounds{display:flex;gap:5px;justify-content:center}
+.sounds span{border-radius:12px;min-width:34px;padding:3px 6px;background:#edeee3}
+.sounds .onset,.sounds .vowel{background:#ffdf75;color:#874309;box-shadow:0 3px 0 #efac37}
+.sound-cue,.sound-option{font:900 35px/1.2 "Arial Rounded MT Bold",Arial,sans-serif;color:#145745;white-space:nowrap}
+.sound-option{font-size:62px}
