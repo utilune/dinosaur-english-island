@@ -6,9 +6,10 @@ const Motion=(()=>{
   const poses=['idle','happy','eat','talk','hungry'];
   const duration=[2000,1180,1440,850,2000];
   const frameCounts=[60,48,48,36,60];
-  // Each guide clip is one transparent, six-row sheet. Keep the original
+  // Each video clip is one transparent, six-row sheet. Keep the original
   // assets available for comparison and as a fallback on a partial update.
-  const guideVersion=new URLSearchParams(location.search).get('guide');
+  const params=new URLSearchParams(location.search);
+  const guideVersion=params.get('guide');
   const previousGuide=[
     {size:576,count:54,ms:3000},
     {size:544,count:24,ms:duration[1],hatch:.7},
@@ -23,18 +24,36 @@ const Motion=(()=>{
     {size:640,count:24,ms:960,rests:[0,5,12,23]},
     {size:528,count:60,ms:2600}
   ];
-  const guideClips=guideVersion==='previous'?previousGuide:alignedGuide;
-  const guideFallback=new Set();
-  const guide=(id,pose)=>id===0&&guideVersion!=='classic'&&!guideFallback.has(pose);
-  const guideSuffix=guideClips===previousGuide?'-jm.webp?v=1':'-jm2.webp?v=1';
+  const trex=[
+    {size:528,count:54,ms:2400},
+    {size:576,count:36,ms:duration[1],hatch:0},
+    {size:576,count:36,ms:duration[2],bite:7},
+    {size:608,count:48,ms:1920,rests:[10,11,19,20,27,28,44,47]},
+    {size:528,count:54,ms:2600}
+  ];
+  const clips=[
+    guideVersion==='classic'?null:guideVersion==='previous'?previousGuide:alignedGuide,
+    params.get('trex')==='classic'?null:trex
+  ];
+  const fallback=new Set();
+  function clipFor(id,pose){
+    const clip=clips[id]?.[pose];
+    return fallback.has(clip)?null:clip;
+  }
   const mouths=[[.68,.35],[.72,.35],[.76,.46],[.79,.37],[.75,.27],[.79,.34],
     [.81,.46],[.72,.28],[.73,.40],[.70,.37],[.80,.28]];
-  if(guide(0,2)&&guideClips===alignedGuide)mouths[0]=[.685,.4];
+  const originalMouths=mouths.slice();
+  if(clips[0]===alignedGuide)mouths[0]=[.685,.4];
+  if(clips[1]===trex)mouths[1]=[.695,.39];
   let current=null,raf=0,activeId=-1;
   const sheets=new Map();
   // Use the same detailed frames on high-density phones and larger displays.
-  const file=(id,pose,quick)=>'actions/'+id+'-'+poses[pose]+
-    (quick?'-start.webp':guide(id,pose)?guideSuffix:'.webp?v=2');
+  function file(id,pose,quick){
+    const base='actions/'+id+'-'+poses[pose];
+    if(quick)return base+'-start.webp';
+    if(!clipFor(id,pose))return base+'.webp?v=2';
+    return base+(clips[id]===alignedGuide?'-jm2.webp?v=1':'-jm.webp?v=1');
+  }
   function markup(id,pose=0,width='100%',left,top){
     const placed=left!==undefined;
     const style=placed?'width:'+width+'px;left:'+left+'px;top:'+top+'px':'width:'+width;
@@ -63,7 +82,7 @@ const Motion=(()=>{
       return cached;
     }
     const image=new Image();
-    const clip=!quick&&guide(id,pose)?guideClips[pose]:null;
+    const clip=quick?null:clipFor(id,pose);
     const size=clip?.size??(quick?160:(id?304:362));
     const count=clip?.count??(quick?(id?10:12):frameCounts[pose]);
     const cols=quick?(id?5:4):count/6;
@@ -107,6 +126,21 @@ const Motion=(()=>{
     });
     return item;
   }
+  // Both the first visible frame and preloading must agree on the same fallback.
+  async function detailSheet(id,pose,priority,progress){
+    let item=sheet(id,pose,false,priority);
+    if(progress)item.progress=progress;
+    if(!await item.ready){
+      if(!item.clip||activeId!==id||reduced.matches)return null;
+      fallback.add(item.clip);
+      if(pose===2)mouths[id]=originalMouths[id];
+      item=sheet(id,pose,false,priority);
+      if(progress)item.progress=progress;
+      if(!await item.ready)return null;
+    }
+    item.progress=null;
+    return item;
+  }
   // All five poses stay available across feeds and page changes. Switching
   // partners releases the previous set in sheet(), never midway through a bite.
   let preparedStill=-1;
@@ -121,20 +155,8 @@ const Motion=(()=>{
         image.src=pose===4?'hungry.webp':'pet'+id+'-'+pose+'.webp';
         await image.decode();
       }else{
-        const load=async item=>{
-          item.progress=f=>progress(pose,f);
-          const ok=await item.ready;
-          item.progress=null;
-          return ok;
-        };
-        const item=sheet(id,pose,false,'high');
-        let ok=await load(item);
-        if(!ok&&item.clip&&activeId===id&&!reduced.matches){
-          guideFallback.add(pose);
-          if(pose===2)mouths[0]=[.68,.35];
-          ok=await load(sheet(id,pose,false,'high'));
-        }
-        if(!ok)throw Error('Missing action '+id+'/'+pose);
+        const item=await detailSheet(id,pose,'high',f=>progress(pose,f));
+        if(!item)throw Error('Missing action '+id+'/'+pose);
       }
       progress(pose,1);
     })).then(()=>{if(reduced.matches)preparedStill=id});
@@ -221,9 +243,8 @@ const Motion=(()=>{
     // The initial home screen stays covered until the complete current pose is drawn.
     // Skip the preview sheet and static fallback while the loader is visible.
     if(document.getElementById('loading')&&node.closest('[data-page=home]')){
-      const detail=sheet(id,pose,false,'high');
-      run.ready=detail.ready.then(ok=>{
-        if(ok)use(detail);
+      run.ready=detailSheet(id,pose,'high').then(detail=>{
+        if(detail)use(detail);
         return live()&&run.sheet===detail&&run.last>=0;
       });
       return;
@@ -234,9 +255,8 @@ const Motion=(()=>{
     function upgrade(){
       if(!live()||upgrading)return;
       upgrading=true;
-      const detail=sheet(id,pose,false,'low');
-      detail.ready.then(ok=>{
-        if(ok)return use(detail);
+      detailSheet(id,pose,'low').then(detail=>{
+        if(detail)return use(detail);
         if(!live()||run.sheet)return;
         // One fresh attempt if neither size was available. The still
         // portrait remains usable even when the connection is lost.

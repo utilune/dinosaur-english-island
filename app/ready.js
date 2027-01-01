@@ -60,12 +60,8 @@ const HomeAssets=(()=>{
     return data;
   }
   const images=new Map();
-  const starterEgg=eggForLevel(1);
-  let egg=starterEgg;
-  async function icon(){
-    if(!local&&egg===starterEgg)egg=URL.createObjectURL(await blob(egg));
-    await image(egg);
-  }
+  // The loading screen already fetched the egg. Reuse its URL on the home screen.
+  const egg=eggForLevel(1);
   function image(src){
     if(!images.has(src)){
       const img=new Image();
@@ -80,13 +76,13 @@ const HomeAssets=(()=>{
     const parts=[0,0,0,0,0,0,0];
     const update=(index,value)=>{
       parts[index]=value;
-      report(.7*parts[0]+.3*parts.slice(1).reduce((a,b)=>a+b,0)/6);
+      report(.32*parts[0]+.65*parts.slice(1,6).reduce((a,b)=>a+b,0)/5+.03*parts[6]);
     };
     return Promise.all([
       prepareVoice(f=>update(0,f)).then(()=>update(0,1)),
       Motion.prepare(id,(i,f)=>update(1+i,f)),
-      Promise.all([icon(),...foods.map((_,i)=>image(snack(i)))]).then(()=>update(6,1))
+      Promise.all([image(egg),...foods.map((_,i)=>image(snack(i)))]).then(()=>update(6,1))
     ]);
   }
-  return {local,blob,prepare,discard,get egg(){return egg}};
+  return {local,blob,prepare,discard,egg};
 })();

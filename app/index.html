@@ -8,8 +8,10 @@
 <link rel="icon" href="egg-mint.webp">
 <link rel="preload" as="image" href="land-phone.webp" media="(max-width: 600px)">
 <link rel="preload" as="image" href="land0.webp" media="(width > 600px)">
-<meta name="pronunciation-guide" content="phones.js?v=da3898207344">
+<meta name="pronunciation-guide" content="phones.js?v=9babffc132bc">
 <style>
+html,body{margin:0;background:#23b7fa}
+#frame[inert]{overflow:hidden;height:100vh;height:100dvh}
 #loading{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;overflow:hidden;text-align:center;font:900 20px/1.2 system-ui,sans-serif;color:#135646;background:radial-gradient(ellipse at 50% 60%,#fffcd4,transparent 60%),linear-gradient(#23b7fa,#acf2f7 56%,#fffdce 78%)}
 #loading::before,#loading::after{content:"";position:absolute;bottom:-29%;height:55%;width:130%;border-radius:50%;background:linear-gradient(#83df9b,#2caf75);left:-54%;box-shadow:inset 0 6px #ffffff42}
 #loading::after{left:16%;bottom:-32%;background:linear-gradient(#c9f673,#79cd4a)}
@@ -60,7 +62,9 @@
   }
   // Scripts account for the first quarter. The remaining steps belong to the
   // actual first scene, including each food icon in this player's inventory.
+  const loadedStyles=new WeakSet();
   function loaded(e){
+    if(e.target.matches?.('link[rel=stylesheet]'))loadedStyles.add(e.target);
     if(e.target.defer)progress(25*++scripts/document.querySelectorAll('script[defer]').length);
   }
   function broken(e){
@@ -93,15 +97,33 @@
     document.getElementById('frame').removeAttribute('inert');
     document.dispatchEvent(new Event('island-ready'));
   }
+  // Register only after the first scene has loaded. Local file previews still work.
+  document.addEventListener('island-ready',async()=>{
+    if(location.protocol==='file:')return;
+    try{await navigator.serviceWorker?.register('./startup.js')}
+    catch{/* Some embedded browsers block storage. Online loading still works. */}
+  },{once:true});
+  // WebKit can fire DOMContentLoaded before the body stylesheets are ready.
+  // Keep the loader independent and wait for each stylesheet's actual result.
+  function styleReady(link){
+    if(loadedStyles.has(link))return Promise.resolve();
+    return new Promise((resolve,reject)=>{
+      link.addEventListener('load',resolve,{once:true});
+      link.addEventListener('error',reject,{once:true});
+    });
+  }
   document.addEventListener('DOMContentLoaded',async()=>{
-    document.removeEventListener('load',loaded,true);
-    document.removeEventListener('error',broken,true);
     const game=document.getElementById('game');
     const returning=game.dataset.page==='home';
     const styles=[...document.querySelectorAll('link[rel=stylesheet]')];
-    if(failed||!game.dataset.page||scripts!==document.querySelectorAll('script[defer]').length||
-      styles.some(link=>!link.sheet)||getComputedStyle(game).position!=='absolute')return fail();
+    if(failed||!game.dataset.page||scripts!==document.querySelectorAll('script[defer]').length)return fail();
     try{
+      await Promise.all(styles.map(styleReady));
+      document.removeEventListener('load',loaded,true);
+      document.removeEventListener('error',broken,true);
+      await paint();
+      if(getComputedStyle(game).position!=='absolute')return fail();
+      layout();
       const pictures=[...game.querySelectorAll('img')];
       const tasks=[
         sceneReady.then(ok=>{if(!ok)throw Error('Background unavailable')}),
@@ -135,13 +157,13 @@
 <div id="notice" role="status"></div>
 <script defer src="data.js?v=3"></script>
 <script defer src="art.js"></script>
-<script defer src="voice-pack.js?v=da3898207344"></script>
+<script defer src="voice-pack.js?v=9babffc132bc"></script>
 <script defer src="drawing.js?v=14"></script>
-<script defer src="ready.js?v=3"></script>
-<script defer src="motion.js?v=10"></script>
+<script defer src="ready.js?v=4"></script>
+<script defer src="motion.js?v=11"></script>
 <script defer src="pronounce.js?v=6"></script>
 <script defer src="home-voice.js?v=1c4cc5b28e5a"></script>
-<script defer src="speak.js?v=home-4"></script>
+<script defer src="speak.js?v=d0a14f793bf3"></script>
 <script defer src="home-chat.js?v=5"></script>
 <script defer src="episodes.js?v=10"></script>
 <script defer src="player.js?v=13"></script>
