@@ -9,12 +9,12 @@ const SaveFiles=(()=>{
   const table=(v,n,test)=>record(v)&&Object.entries(v).every(([k,item])=>
     String(+k)===k&&num(+k,n-1)&&test(item,+k));
   function arenaReview(entries,slots){
-    return Array.isArray(entries)&&entries.length<=6*slots&&entries.every(q=>{
+    return Array.isArray(entries)&&entries.length<=8*slots&&entries.every(q=>{
       if(!record(q)||!num(q.id,slots-1))return false;
       if(q.type==='spell')return num(q.index);
-      if(q.type==='link'||q.type==='listen')return ids(q.others,slots)&&
+      if(q.type==='link'||q.type==='listen'||q.type==='sound')return ids(q.others,slots)&&
         q.others.length>=1&&q.others.length<=2&&!q.others.includes(q.id);
-      return ['order','count','paint'].includes(q.type);
+      return ['order','count','paint','build'].includes(q.type);
     });
   }
   function checked(data){
@@ -35,6 +35,7 @@ const SaveFiles=(()=>{
         (r.mode==='movie'||(r.mode==='learn'&&r.episode===lessonIndex(c,r.k)))))throw Error('Invalid save');
     const result=newState();
     for(const field of Object.keys(result))if(data[field]!==undefined)result[field]=data[field];
+    result.phonicsVersion=data.phonicsVersion;
     if(num(data.savedAt,8640000000000000))result.savedAt=data.savedAt;
     return currentCourse(result);
   }

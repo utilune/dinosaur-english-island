@@ -35,7 +35,39 @@ const Arena=(()=>{
     }
     return result;
   }
+  // Compare recorded sounds, not letters. In cake the silent e adds no
+  // sound, and in ship the two letters sh make a single sound.
+  const soundsOf=word=>phonicsPack.blends[word].map(part=>part[1]).filter(Boolean);
+  function phonicsGroups(cards){
+    const build=cards.filter(({id,en})=>{
+      const i=cardLesson(id);
+      return blendLesson(lessons[i])&&id-cardId(i)<3&&/^[a-z]+$/.test(en)&&phonicsPack.blends[en];
+    });
+    const sounds=new Map(build.map(x=>[x.en,soundsOf(x.en)]));
+    const examples=new Map(build.map(x=>[x.en,x]));
+    const neighbors=new Map();
+    for(const [word,a] of sounds){
+      const near=[];
+      for(const [other,b] of sounds){
+        if(a.length===b.length&&a.filter((s,i)=>s!==b[i]).length===1)near.push(examples.get(other));
+      }
+      neighbors.set(word,near);
+    }
+    return {build,sound:build.filter(x=>neighbors.get(x.en).length),neighbors};
+  }
+  function keyboard(word,near){
+    // Reusable keys hide the number and order of letters, including doubles.
+    const keys=new Set(word);
+    const size=Math.max(6,keys.size+2);
+    const alternatives=randomOrder(near).map(c=>c.en).join('');
+    for(const letter of alternatives+randomOrder([...'aeiou']).join('')+'stnprlk'){
+      keys.add(letter);
+      if(keys.size===size)break;
+    }
+    return randomOrder([...keys]);
+  }
   function questions(cards){
+    const {build,sound,neighbors}=phonicsGroups(cards);
     const words=cards.filter(x=>/^[a-z]{2,10}$/i.test(x.en));
     const phrases=cards.filter(x=>{
       const parts=tokens(x.en);
@@ -52,7 +84,7 @@ const Arena=(()=>{
       used.add(clean(item.en));
       return item;
     }
-    const groups={paint:colors,link:short,count:counts,spell:words,order:phrases,listen:pictures};
+    const groups={paint:colors,link:short,count:counts,spell:words,order:phrases,listen:pictures,build,sound};
     const deck=[];
     // Rebuild from learned cards only. Keep the original spelling gap or
     // matching group, but shuffle choices so positions don't give answers away.
@@ -63,7 +95,7 @@ const Arena=(()=>{
       if(entry.type==='spell'){
         if(!/[a-z]/i.test(card.en[entry.index]||''))continue;
       }else if(!list.includes(card))continue;
-      const q=makeQuestion(entry.type,card,list,entry);
+      const q=makeQuestion(entry.type,card,list,entry,neighbors.get(card.en));
       if(!q)continue;
       deck.push(q);
       for(const target of q.left||[card])used.add(clean(target.en));
@@ -71,8 +103,16 @@ const Arena=(()=>{
     }
     const retries=deck.length;
     const available=type=>groups[type].length>=(type==='link'||type==='listen'?2:1);
-    const types=['paint','link'].filter(available);
-    types.push(...randomOrder(['count','spell','order','listen'].filter(available)));
+    // An independent spelling attempt comes before the visible word choices.
+    // A retry already counts towards that kind of practice in this match.
+    for(const type of ['build','sound']){
+      if(!available(type)||deck.some(q=>q.type===type))continue;
+      const card=next(groups[type]);
+      deck.push(makeQuestion(type,card,groups[type],null,neighbors.get(card.en)));
+    }
+    const standard=['paint','link'].filter(available);
+    standard.push(...randomOrder(['count','spell','order','listen'].filter(available)));
+    const types=build.length?randomOrder(standard):standard;
     while(deck.length<rounds){
       const before=deck.length;
       const fresh=types.filter(type=>!deck.some(q=>q.type===type));
@@ -92,9 +132,20 @@ const Arena=(()=>{
     return deck;
   }
 
-  function makeQuestion(type,card,list,retry){
+  function makeQuestion(type,card,list,retry,near){
     const q={type,card,retry};
-    if(type==='paint'){
+    if(type==='build'){
+      q.answer=card.en;
+      q.input='';
+      q.options=keyboard(card.en,near);
+    }else if(type==='sound'){
+      const choices=retry?retry.others.map(id=>list.find(x=>x.id===id)):
+        randomOrder(near).sort((a,b)=>Number(cardLesson(b.id)===cardLesson(card.id))-
+          Number(cardLesson(a.id)===cardLesson(card.id))).slice(0,2);
+      if(choices.some(x=>!x||!near.some(other=>other.en===x.en)))return null;
+      q.options=randomOrder([card,...choices]);
+      q.answer=card;
+    }else if(type==='paint'){
       q.answer=card.detail||card.en;
       q.shape=card.detail?card.sign:'⚽';
       q.options=randomOrder([q.answer,...randomOrder(Object.keys(colorsZh).filter(c=>c!==q.answer)).slice(0,3)]);
@@ -135,7 +186,7 @@ const Arena=(()=>{
     if(!correct){
       const entry={type,id:card.id};
       if(type==='spell')entry.index=q.index;
-      if(type==='link'||type==='listen')entry.others=(q.left||q.options).filter(x=>x!==card).map(x=>x.id);
+      if(type==='link'||type==='listen'||type==='sound')entry.others=(q.left||q.options).filter(x=>x!==card).map(x=>x.id);
       pending.push(entry);
     }
     state.arenaReview=pending;
@@ -212,6 +263,7 @@ const Arena=(()=>{
     if(!pool.length)return lobby();
     const deck=questions(pool);
     if(!deck.length)return notify('先去学几个单词吧！');
+    if(deck.some(q=>q.type==='build'||q.type==='sound'))prepareTrack(phonicsPack);
     match={deck,turn:0,points:[0,0]};
     show('arena','<div class="duel-match">'+header('<div class="duel-score"></div>')+stage()+
       '<section class="duel-task panel"></section></div>',24);
@@ -229,9 +281,21 @@ const Arena=(()=>{
   }
   const paintColor=c=>swatches[c]||c;
   const colorsZh={red:'红色',blue:'蓝色',green:'绿色',yellow:'黄色',pink:'粉色',purple:'紫色',black:'黑色',white:'白色'};
-  const titles={paint:'听一听，涂颜色',link:'把英文和图片连起来',count:'数一数，选数字',spell:'补上缺少的字母',order:'按顺序点单词',listen:'听一听，选图片'};
+  const titles={paint:'听一听，涂颜色',link:'把英文和图片连起来',count:'数一数，选数字',spell:'补上缺少的字母',order:'按顺序点单词',listen:'听一听，选图片',
+    build:'听单词，自己拼出来',sound:'听分音，选出单词'};
   function task(q){
     const {type,card,options}=q;
+    if(type==='build'){
+      return prompt('<span class="duel-input" aria-live="polite">…</span>')+
+        '<div class="duel-keys" style="--columns:'+(options.length<=6?3:Math.ceil(options.length/2))+'">'+
+        options.map((key,i)=>cmd('pick'+i,'duel-letter',key)).join('')+'</div>'+
+        '<div class="duel-edit">'+cmd('undo','duel-undo','退一格','退一格',true)+
+        cmd('submit','duel-next-key','确定','确定',true)+'</div>';
+    }
+    if(type==='sound'){
+      return prompt('<span class="duel-dots" aria-hidden="true">'+soundsOf(card.en).map(()=>'<i></i>').join('')+'</span>')+
+        '<div class="duel-options">'+options.map((x,i)=>cmd('pick'+i,'duel-bit',x.en)).join('')+'</div>';
+    }
     if(type==='link'){
       const col=(items,side)=>'<div>'+items.map((x,i)=>cmd(side+i,'link-end',side==='l'?x.en:x.zh,
         side==='l'?x.en:'<span>'+x.sign+'</span>'+x.zh)).join('')+'</div>';
@@ -258,6 +322,7 @@ const Arena=(()=>{
     return prompt(text)+visual+'<div class="duel-picks">'+picks+'</div>';
   }
   function present(){
+    stopVoice();
     score();
     const q=match.deck[match.turn];
     const panel=query('.duel-task');
@@ -265,7 +330,17 @@ const Arena=(()=>{
     panel.innerHTML='<h2>'+titles[q.type]+'</h2><div class="duel-work">'+task(q)+'</div>'+
       '<div class="duel-feedback" aria-live="polite"></div>';
     if(q.type==='link')connect(q);
-    else speak(q.card.en);
+    else hear(q);
+  }
+  function hear(q,slow=false){
+    if(q.done&&q.type==='build')return playBlend(q.card.en,slow,query('.duel-solution'));
+    if(q.done&&q.type==='sound')return playBlend(q.card.en,slow,query('.duel-options .right'));
+    if(q.type!=='sound')return speak(q.card.en,slow);
+    const dots=query('.duel-dots').children;
+    const parts=soundsOf(q.card.en).map((sound,i)=>({range:phonicsPack.sounds[sound],dot:dots[i]}));
+    playParts(q.card.en,slow,null,parts,()=>trackURL(phonicsPack),({dot})=>{
+      for(const el of dots)el.classList.toggle('active',el===dot);
+    },false);
   }
 
   // A tap on each endpoint works without dragging. The SVG uses the same
@@ -345,6 +420,7 @@ const Arena=(()=>{
   function pickOption(q,n){
     const items=query('.duel-work').querySelectorAll('[data-do^="duel:pick"]');
     const value=q.options[n];
+    if(q.type==='build')return editWord(q,q.input+value);
     if(q.type==='order'){
       if(value!==q.parts[q.picked.length]){
         items[n].classList.add('wrong');
@@ -367,6 +443,12 @@ const Arena=(()=>{
     if(!correct)items[n].classList.add('wrong');
     items[q.options.indexOf(q.answer)].classList.add('right');
     resolve(q,correct);
+  }
+  function editWord(q,input){
+    if(input.length>Math.max(12,q.answer.length))return;
+    q.input=input;
+    query('.duel-input').textContent=input||'…';
+    for(const el of game.querySelectorAll('.duel-edit button'))el.disabled=!input;
   }
   function resolve(q,correct){
     if(q.done)return;
@@ -396,7 +478,13 @@ const Arena=(()=>{
     area.innerHTML='<span>'+(correct?'答对啦！':pair[1]===undefined?'再记一遍':'对手得分')+'</span>'+
       cmd('hear','duel-review','再听 '+q.card.en,'<b>'+q.card.en+'</b> '+q.card.zh)+
       cmd('next','duel-next row',last?'看结果':'下一题',(last?'看结果':'下一题')+icon('go',16),true);
-    speak(q.card.en,!correct);
+    if(q.type==='build'){
+      query('.duel-work').innerHTML=(correct?'':'<div class="duel-attempt">你拼的是 <s>'+q.input+'</s></div>')+
+        prompt('<span class="duel-solution">'+q.answer+'</span>');
+    }else if(q.type==='sound'){
+      query('.duel-dots').remove();
+    }
+    hear(q,!correct);
     delay(()=>{
       field.classList.remove('clash');
       for(const el of field.querySelectorAll('.fighter'))el.classList.remove('strike','recoil');
@@ -431,15 +519,23 @@ const Arena=(()=>{
       return lobby();
     }
     if(raw==='start')return start();
-    if(raw.startsWith('again'))return speak(match.missed[Number(raw.slice(5))].card.en,true);
+    if(raw.startsWith('again')){
+      const missed=match.missed[Number(raw.slice(5))];
+      if(missed.type==='build'||missed.type==='sound')return playBlend(missed.card.en,true);
+      return speak(missed.card.en,true);
+    }
     const q=match.deck[match.turn];
-    if(raw==='hear')return speak(q.card.en,true);
+    if(raw==='hear')return hear(q,true);
     if(raw==='next'&&q.done){
       if(match.turn===rounds-1)return finish();
       match.turn++;
       return present();
     }
     if(q.done)return;
+    if(q.type==='build'){
+      if(raw==='undo')return editWord(q,q.input.slice(0,-1));
+      if(raw==='submit'&&q.input)return resolve(q,q.input===q.answer);
+    }
     if(raw.startsWith('pick'))pickOption(q,Number(raw.slice(4)));
     else if(q.link)q.link(raw[0],Number(raw.slice(1)));
   }

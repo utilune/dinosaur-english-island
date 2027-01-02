@@ -64,6 +64,21 @@ function extendSave(data){
   return data;
 }
 function currentCourse(data){
+  if(data.course===3&&data.phonicsVersion!==1){
+    // The first three cards now form a word family. Only carry over practice
+    // references whose text still exists. Completion counts stay in place.
+    const moves=phonicsPack.moves;
+    const move=id=>id in moves?moves[id]:Number(id);
+    const remap=ids=>ids.map(move).filter(id=>id!==null);
+    data.recent=remap(data.recent);
+    data.review=remap(data.review);
+    data.misses=Object.fromEntries(Object.entries(data.misses)
+      .map(([id,count])=>[move(id),count]).filter(([id])=>id!==null));
+    data.arenaReview=data.arenaReview.map(q=>({...q,id:move(q.id),
+      ...(q.others?{others:q.others.map(move)}:{})}))
+      .filter(q=>q.id!==null&&!q.others?.includes(null));
+  }
+  data.phonicsVersion=1;
   if(data.course===3)return data;
   // In the previous format three readings or six answers meant completion.
   for(let i=50;i<data.steps.length;i++)if(data.steps[i]===3)data.steps[i]=cardCount(i);
@@ -123,7 +138,7 @@ function phraseById(id){
   return [focus,...words][id-cardId(index)];
 }
 function newState(){
-  return {course:3,first:true,pet:0,owned:[0],arenaScores:{},arenaReview:[],bag:foods.map(()=>0),chapter:0,
+  return {course:3,phonicsVersion:1,first:true,pet:0,owned:[0],arenaScores:{},arenaReview:[],bag:foods.map(()=>0),chapter:0,
     fullness:{},wordRewards:{},misses:{},review:[],steps:times(lessons.length,()=>0),tests:times(chapters.length,()=>[]),recent:[],resume:{},cursor:0};
 }
 function readState(){
@@ -138,7 +153,7 @@ function readState(){
       for(const position of Object.values(current.resume||{})){
         if(current.course!==3 && position.k===3 && position.step>=3){position.k=4;position.step-=3}
       }
-      const restored=restorePractice(currentCourse({...fresh,...current,course:current.course}));
+      const restored=restorePractice(currentCourse({...fresh,...current,course:current.course,phonicsVersion:current.phonicsVersion}));
       slotSnapshot=raw;
       return restored;
     }
@@ -910,6 +925,7 @@ function leaveMovie(){
 }
 function movie(k,step,playing=false){
   const c=state.chapter,index=lessonIndex(c,k);
+  if(blendLesson(lessons[index]))prepareTrack(phonicsPack);
   if(c>=20)prepareLemon();
   else if(c>=10)prepareBlue();
   const episode=episodes[index];
@@ -974,21 +990,22 @@ function playMovie(resumeAt){
   if(poster)poster.outerHTML=div('movie-screen','');
   const screen=game.querySelector('.movie-screen');
   const skip=game.querySelector('.movie-skip');
-  if(skip)skip.disabled=!library;
+  if(skip)skip.disabled=true;
+  const enableSkip=()=>{
+    if(!skip||!screen.isConnected||movieSession?.screen!==screen)return;
+    skip.disabled=false;
+    if(!library)MovieView.reveal();
+  };
   if(library){
     const source=resumeAt?{...selected,resumeAt}:selected;
-    movieSession=startCinemaPlayer(screen,source,time=>library.bookmark(time,english));
+    movieSession=startCinemaPlayer(screen,source,time=>library.bookmark(time,english),enableSkip);
     return;
   }
   const finish=()=>{
     if(!screen.isConnected||movieSession?.screen!==screen)return;
     learn(study.k,study.step);
   };
-  movieSession=startEpisode(screen,selected,finish,()=>{
-    if(!skip||!screen.isConnected||movieSession?.screen!==screen)return;
-    skip.disabled=false;
-    MovieView.reveal();
-  });
+  movieSession=startEpisode(screen,selected,finish,enableSkip);
 }
 function wordActions(mode='',message='',stars,foodId){
   const area=game.querySelector('.lesson-actions');
@@ -1033,6 +1050,7 @@ function cancelWordMic(){
   stopMic();
   wordActions();
 }
+const blendLesson=lesson=>lesson.phonics||lesson.pattern||lesson.detailStep;
 function learn(k,step){
   const c=state.chapter,id=cardId(lessonIndex(c,k),step);
   if(c>=20)prepareLemon();
@@ -1045,21 +1063,8 @@ function learn(k,step){
     idlePet(279,58,243)+
     button('meaning','mid panel row context','听中文 '+entry[1],picture(entry),'top:542px')+
     '<div class="mid row lesson-actions" aria-live="polite"></div>',c);
-  const {phonics,pattern}=lessons[lessonIndex(c,k)];
-  if(pattern&&step===0){
-    // Split vowels (i_e in bike) keep the consonant in its natural position.
-    const first=sample.indexOf(pattern.split('_')[0]);
-    const highlighted=pattern.includes('_')?[first,first+2]:times(pattern.length,i=>first+i);
-    const line=game.querySelector('.phrase');
-    line.innerHTML='<span class="sounds pattern">'+[...sample].map((ch,i)=>
-      highlighted.includes(i)?'<b>'+ch+'</b>':ch).join('')+'</span>';
-  }else if(phonics&&step===0){
-    const line=game.querySelector('.phrase');
-    const blend=phonics.includes('-');
-    const parts=blend?[...sample]:[sample[0],sample.slice(1)];
-    line.innerHTML='<span class="sounds">'+parts.map((letter,i)=>
-      '<span class="'+(blend?(i===1?'vowel':''):(i===0?'onset':''))+'">'+letter+'</span>').join('')+'</span>';
-  }
+  const lesson=lessons[lessonIndex(c,k)];
+  if(step<3&&blendLesson(lesson))showFamily(lesson,sample);
   wordActions();
   if(step===0&&lessons[lessonIndex(c,k)].words.some(([s])=>s.includes(' ')))prepareWords();
   demonstrate(sample);
@@ -1097,7 +1102,7 @@ function ask(){
   const extra=n>=size;
   const index=lessonIndex(c,extra?[0,1,c===13?5:3,4][n-size]:n);
   const lesson=lessons[index];
-  const target=extra||lesson.checkDetail?lesson.words[0]:lesson.focus;
+  const target=extra||lesson.checkDetail?lesson.words[(lesson.detailStep||1)-1]:lesson.focus;
   quiz.meaning=target[1];
   sample=target[0];
   const count=questionCount(c),group=lessons.slice(lessonIndex(c,0),lessonIndex(c,size));

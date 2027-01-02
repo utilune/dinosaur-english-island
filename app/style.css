@@ -512,13 +512,15 @@ body:has(.wide [data-page=talk]) #notice{bottom:76%}
 
 /* Blue egg lessons */
 .swatch{width:68px;height:68px;border-radius:50%;box-shadow:inset 0 6px 10px #ffffff6b,inset 0 -6px 8px #5124142b,0 3px 2px #62411922}
-.sounds{display:flex;gap:5px;justify-content:center}
-.sounds span{border-radius:12px;min-width:34px;padding:3px 6px;background:#edeee3}
-.sounds .onset,.sounds .vowel{background:#ffdf75;color:#874309;box-shadow:0 3px 0 #efac37}
+.blend{display:inline-flex;align-items:center;white-space:nowrap;letter-spacing:0;gap:.5em;font-size:var(--blend-size)}
+.blend span{position:relative;padding:.07em .09em;border-radius:.24em}
+.blend span+span:not(.space)::before{content:"-";position:absolute;right:100%;width:.5em;text-align:center;color:#538674}
+.blend .space{margin:0 -.26em}
+.blend .space+span::before{display:none}
+.blend .silent{color:#76877c}
+.blend .active{background:#ffdf75;color:#874309;box-shadow:0 3px 0 #efac37}
 .sound-cue,.sound-option{font:900 35px/1.2 "Arial Rounded MT Bold",Arial,sans-serif;color:#145745;white-space:nowrap}
 .sound-option{font-size:62px}
-.sounds.pattern{display:inline;white-space:pre-wrap;overflow-wrap:normal}
-.pattern b{background:#ffdf75;color:#874309;padding:2px 0}
 .lemon-choice .sound-option{font-size:46px}
 .lemon-choice .symbol{font-size:52px}
 .lemon-choice.detail-choice .symbol{font-size:32px;white-space:nowrap}

@@ -64,43 +64,85 @@ function stopVoice() {
   playerVoice.pause();
   window.speechSynthesis?.cancel();
 }
-// Play the isolated words, then hand the same player back to the original
-// recording. Only the full phrase goes to listen() and the reward logic.
+// Highlight the shared spelling when the whole word comes back after blending.
+function showFamily(lesson,text){
+  const line=game.querySelector('.phrase');
+  if(!line||!phonicsPack.blends[text])return;
+  line.dataset.blend=text;
+  const family=[lesson.focus,...lesson.words.slice(0,2)].map(card=>card[0]);
+  const suffix=family[0].slice(1);
+  const pattern=lesson.pattern||(family.every(w=>w.endsWith(suffix))?suffix:lesson.phonics?.split('-').pop());
+  if(!pattern)return;
+  const first=text.search(pattern.replace('_','.'));
+  if(first<0)return;
+  line.replaceChildren(...Array.from(text,(letter,i)=>{
+    const part=pattern[i-first];
+    if(!part||part==='_')return letter;
+    const mark=document.createElement('mark');
+    mark.textContent=letter;
+    return mark;
+  }));
+}
+// Play sounds or words, then the original recording. The microphone always
+// assesses the full text. Never pass spelling or sound IDs to speech synthesis.
+function playBlend(text,slow,line){
+  const blend=phonicsPack.blends[text];
+  prepareTrack(phonicsPack);
+  const row=document.createElement('span');
+  row.className='blend';
+  row.style.setProperty('--blend-size',Math.min(32,Math.floor(225/(text.length*.74+blend.length*.64)))+'px');
+  const parts=[];
+  for(const [letters,sound] of blend){
+    const cell=document.createElement('span');
+    cell.textContent=letters;
+    if(!sound)cell.className=letters===' '?'space':'silent';
+    else parts.push({cell,range:phonicsPack.sounds[sound]});
+    row.append(cell);
+  }
+  return playParts(text,slow,line,parts,()=>trackURL(phonicsPack),({cell})=>{
+    if(!line)return;
+    line.replaceChildren(row);
+    row.querySelector('.active')?.classList.remove('active');
+    cell.classList.add('active');
+  });
+}
 function demonstrate(text,slow=false){
+  const line=game.querySelector('.phrase,.speech-text');
+  if(line?.dataset.blend===text&&phonicsPack.blends[text])return playBlend(text,slow,line);
   const words=Array.from(text.matchAll(/[a-z]+(?:['’][a-z]+)*/gi));
   if(words.length<2||typeof wordSegments==='undefined')return speak(text,slow);
-  const keys=words.map(w=>w[0].toLowerCase().replace('’',"'"));
-  const packs=keys.map(key=>wordSegments[key]?null:bluePack.words[key]?bluePack:lemonPack);
-  const ranges=keys.map((key,i)=>wordSegments[key]||packs[i].words[key]);
-  if(ranges.some(r=>!r))return speak(text,slow);
+  const parts=words.map(word=>{
+    const key=word[0].toLowerCase().replace('’',"'");
+    const pack=wordSegments[key]?null:bluePack.words[key]?bluePack:lemonPack;
+    return {word,pack,range:wordSegments[key]||pack.words[key]};
+  });
+  if(parts.some(p=>!p.range))return speak(text,slow);
+  for(const pack of new Set(parts.map(p=>p.pack)))pack?prepareTrack(pack):prepareWords();
+  return playParts(text,slow,line,parts,p=>p.pack?trackURL(p.pack):(wordSource||wordPackURL),({word})=>{
+    if(!line)return;
+    const mark=document.createElement('mark');
+    mark.textContent=word[0];
+    line.replaceChildren(text.slice(0,word.index),mark,text.slice(word.index+word[0].length));
+  });
+}
+function playParts(text,slow,line,parts,source,highlight,includeWhole=true){
   stopVoice();
   const token=voiceRun;
-  const line=game.querySelector('.phrase,.speech-text');
   if(line){
     // Keep pronunciation feedback and the separate translation intact.
     const saved=Array.from(line.childNodes);
     restorePhrase=()=>line.replaceChildren(...saved);
   }
   const whole=()=>{if(token===voiceRun)speak(text,slow)};
-  // Don't wait for the two full packs: on a cold start the browser can
-  // seek directly over HTTP, while play() still belongs to the user's tap.
-  if(keys.some(key=>wordSegments[key]))prepareWords();
-  for(const pack of new Set(packs))if(pack)prepareTrack(pack);
   let index=0;
   function next(){
     if(token!==voiceRun)return;
-    if(index===words.length)return whole();
-    const word=words[index],range=ranges[index];
-    const source=packs[index]?trackURL(packs[index]):(wordSource||wordPackURL);
-    playSegment(source,range,1,()=>{
-      if(!line)return;
-      const mark=document.createElement('mark');
-      mark.textContent=word[0];
-      line.replaceChildren(text.slice(0,word.index),mark,text.slice(word.index+word[0].length));
-    },()=>{
+    if(index===parts.length)return includeWhole?whole():stopVoice();
+    const part=parts[index];
+    playSegment(source(part),part.range,1,()=>highlight(part),()=>{
       index++;
       guideVoice(false);
-      voiceTimer=setTimeout(next,index===words.length?320:100);
+      voiceTimer=setTimeout(next,index===parts.length?320:slow?195:100);
     },whole).catch(whole);
   }
   next();
@@ -140,7 +182,7 @@ function speak(text, slow=false, lang='en-US', {gate=false}={}) {
   const token=voiceRun;
   const extra=lang==='en-US'&&homeSpeech[text];
   const group=lang==='zh-CN'?'chinese':'english';
-  const pack=bluePack[group][text]?bluePack:lemonPack;
+  const pack=phonicsPack[group][text]?phonicsPack:bluePack[group][text]?bluePack:lemonPack;
   const addition=pack[group][text];
   if(addition&&!extra)prepareTrack(pack);
   const source=extra?homeSource:addition?trackURL(pack):packSource;
@@ -165,31 +207,11 @@ function speak(text, slow=false, lang='en-US', {gate=false}={}) {
     speechSynthesis.speak(line);
   }
   if(!range)return gate?Promise.reject(new Error('Missing greeting')):fallback();
-  const pattern=lang==='en-US'&&game.querySelector('.phrase .pattern');
-  const cues=lang==='en-US'&&(pattern?lemonPack.cues[text]:bluePack.cues[text]);
-  const letters=cues&&game.querySelector('.phrase .sounds');
-  const rate=letters?(slow ? .62 : .78):slow ? .76 : 1;
-  function lightLetters(){
-    if(!letters)return;
-    const start=range[0];
-    // Cue times are in hundredths of a second in the actual recording.
-    [...letters.children].forEach((letter,i)=>{
-      const j=pattern?0:i;
-      const from=cues[Math.min(j,cues.length-2)]/100;
-      const end=cues[Math.min(j+1,cues.length-1)]/100;
-      const duration=Math.max(.16,end-from)*1000/rate;
-      const delay=(start+from-playerVoice.currentTime)*1000/rate;
-      if(letter.animate&&!reduced.matches)letter.animate([
-        {background:'#ffed99',transform:'translateY(-1px)'},
-        {background:'#ffbe2e',color:'#573607',transform:'translateY(-4px)'},
-        {background:'#ffed99',transform:'translateY(-1px)'}
-      ],{duration,delay});
-    });
-  }
+  const rate=slow ? .76 : 1;
   const play=src=>{
     if(token!==voiceRun)return;
     if(!src)return fallback();
-    return playSegment(src,range,rate,lightLetters,stopVoice,gate?null:fallback);
+    return playSegment(src,range,rate,null,stopVoice,gate?null:fallback);
   };
   const started=play(source);
   if(gate)return started;

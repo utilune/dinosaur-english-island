@@ -38,7 +38,7 @@ const MovieView=(()=>{
     }
     stage.classList.remove('movie-quiet');
     clearTimeout(hideTimer);
-    if(stage.querySelector('.movie-screen:not(.movie-start):not(.movie-loading)')){
+    if(stage.querySelector('.movie-screen:not(.movie-start):not(.movie-loading):not(.movie-finished)')){
       hideTimer=setTimeout(()=>stage?.classList.add('movie-quiet'),2800);
     }
   }
@@ -80,14 +80,32 @@ const MovieView=(()=>{
   return {toggle,close,reveal};
 })();
 
-// Use the selected audio version's own runtime for the cover and both timers.
+const minimumWatchMs=120_000;
+
+// The story's start is relative to its own segment in a multi-story upload.
 function episodeTiming(episode){
   const [minutes,seconds]=episode.time.split(':').map(Number);
   const total=minutes*60+seconds;
-  const intro=episode.title.startsWith('Yakka Dee ·')&&total>38?38:0;
+  const opening=episode.title.startsWith('WordWorld ·')?80:episode.title.startsWith('Yakka Dee ·')?38:0;
+  const intro=total>opening?opening:0;
   const start=episode.resumeAt>=intro&&episode.resumeAt<total-2?episode.resumeAt:intro;
   const length=total-start;
-  return {start,duration:length*1000,label:Math.floor(length/60)+':'+String(length%60).padStart(2,'0')};
+  return {intro,start,duration:length*1000,label:Math.floor(length/60)+':'+String(length%60).padStart(2,'0')};
+}
+
+// Count foreground playback time only. A start offset or seek never adds credit.
+function watchGate(duration,onReady){
+  const threshold=Math.min(duration,minimumWatchMs);
+  let watched=0;
+  return {
+    get ready(){return watched>=threshold},
+    advance(ms){
+      const wasReady=watched>=threshold;
+      watched+=ms;
+      if(!wasReady&&watched>=threshold)onReady?.();
+      return watched>=duration;
+    }
+  };
 }
 
 function episodePlayerURL(episode,mobile=nativeMovieStart,start=episodeTiming(episode).start){
@@ -144,8 +162,8 @@ function cinemaVisibility(screen,canHide){
 }
 
 // The external player accepts a starting second but reports no clock.
-// Only the cinema uses this estimate. It never marks a lesson complete.
-function startCinemaPlayer(screen,episode,bookmark){
+// Cinema progress never marks a lesson complete.
+function startCinemaPlayer(screen,episode,bookmark,onSkipReady){
   const timing=episodeTiming(episode);
   const total=timing.start+timing.duration/1000;
   let position=timing.start,mode='loading',player,lastTick,lockTimer;
@@ -158,7 +176,11 @@ function startCinemaPlayer(screen,episode,bookmark){
     '<span class="cinema-time"></span></div>';
   const hint=screen.querySelector('.cinema-hint'),toggle=screen.querySelector('.cinema-toggle');
   const seek=screen.querySelector('input'),time=screen.querySelector('.cinema-time');
-  const visibility=cinemaVisibility(screen,()=>mode==='playing'&&!dragging);
+  const visibility=cinemaVisibility(screen,()=>mode==='playing'&&!dragging&&position<total);
+  const gate=watchGate(timing.duration,()=>{
+    onSkipReady?.();
+    visibility.reveal();
+  });
   const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
   seek.max=total;
   function draw(seconds){
@@ -220,17 +242,19 @@ function startCinemaPlayer(screen,episode,bookmark){
         lockTimer=null;
       },400);
     }
-    if(mode!=='playing'||document.hidden||!navigator.onLine||delta>1500)return;
+    if(mode!=='playing'||document.hidden||!navigator.onLine||delta<=0||delta>=1500||position>=total)return;
     const before=Math.floor(position);
     position=Math.min(total,position+delta/1000);
+    gate.advance(delta);
     if(!dragging&&Math.floor(position)!==before)draw(position);
+    if(position>=total)visibility.reveal();
   }
   function save(){
     bookmark(Math.floor(position));
   }
   toggle.onclick=()=>{
     if(mode==='paused'){
-      if(position>=total)position=0;
+      if(position>=total)position=timing.intro;
       load();
     }else if(mode==='playing'){
       tick();
@@ -273,7 +297,7 @@ function startCinemaPlayer(screen,episode,bookmark){
   load();
   save();
   const timer=setInterval(tick,150);
-  return {screen,canSkip:true,dispose(){
+  return {screen,get canSkip(){return gate.ready&&!disposed},dispose(){
     disposed=true;
     clearInterval(timer);
     document.removeEventListener('visibilitychange',visibilityChanged);
@@ -294,8 +318,14 @@ function startEpisode(screen,episode,finish,onSkipReady){
   screen.oncontextmenu=event=>event.preventDefault();
   player.allow="autoplay; fullscreen 'none'; picture-in-picture 'none'";
   const {duration}=episodeTiming(episode);
-  const skipDelay=60_000;
-  let elapsed=0,skipReady=false;
+  const gate=watchGate(duration,()=>{
+    if(duration<=minimumWatchMs){
+      // Short lessons wait for the child's tap, including in fullscreen.
+      clearInterval(interval);
+      screen.classList.add('movie-finished');
+    }
+    onSkipReady?.();
+  });
   let started=false,previous=null,interval=null,disposed=false,lockTimer=null;
   function resetClock(){
     previous=started && !document.hidden && navigator.onLine ? performance.now() : null;
@@ -313,13 +343,11 @@ function startEpisode(screen,episode,finish,onSkipReady){
     if(before===null||previous===null)return;
     // Ignore gaps caused by system sleep, background throttling or a suspended page.
     const delta=previous-before;
-    if(delta>0 && delta<1500)elapsed+=delta;
-    if(elapsed>=duration){
+    if(delta<=0||delta>=1500)return;
+    const ended=gate.advance(delta);
+    if(ended&&duration>minimumWatchMs){
       dispose();
       finish();
-    }else if(!skipReady&&elapsed>=skipDelay){
-      skipReady=true;
-      onSkipReady?.();
     }
   }
   function begin(){
@@ -365,5 +393,5 @@ function startEpisode(screen,episode,finish,onSkipReady){
   window.addEventListener('pageshow',resetClock);
   player.addEventListener('load',ready,{once:true});
   screen.append(player);
-  return {screen,dispose,get canSkip(){return skipReady&&!disposed}};
+  return {screen,dispose,get canSkip(){return gate.ready&&!disposed}};
 }
