@@ -5,7 +5,7 @@ const Cinema=(()=>{
     ['零基础启蒙','didi','yakka','tutitu','timmy'],
     ['基础词汇','words','letters','numbers','who'],
     ['对话与拼读','basic','gogo','blocks','world','fox','daily','role'],
-    ['短篇故事','tire','bat','dinos','pocoyo','story','bluey'],
+    ['短篇故事','tire','bat','dinos','pocoyo','story','bluey','leo','carl'],
     ['生活与冒险','maisy','penelope','kipper','peppa','wings']
   ];
   let series,selected=-1,scroll=0,season;
@@ -29,15 +29,9 @@ const Cinema=(()=>{
       [81,1580514646,38,'我在睡觉','😴'],[82,1580514667,32,'午睡时间','🛏️'],
       [83,1580514679,30,'该睡觉啦','🌙']
     ],'4:3'));
-    const fox=extras('BV1xR4y1d7Sx',[
-      [1,851695932,199,'The Cat Sat','🐱'],[2,851695972,212,'Sam Has Ham','🍖'],
-      [3,851695968,177,'Dan Ran','🏃'],[4,851696420,201,'Dad Is Mad','😠'],
-      [5,851696657,177,'Tag on a Bag','👜'],[6,851696441,160,'A Hot Pot','🍲'],
-      [7,851696680,172,'The Dog and the Log','🐕'],[8,851696942,181,'Hop, Hop, Hop','🐰'],
-      [9,851696482,170,'A Wet Pet','💦'],[10,851696965,225,'Hen in the Pen','🐔'],
-      [11,851696982,201,'A Red Bed','🛏️'],[12,851696779,181,'Pig in a Wig','🐷'],
-      [13,851698841,175,'Can It Fit?','📦'],[14,851696869,159,'A Sip, A Rip','🥤']
-    ]);
+    // Keep the original shelf positions for saved bookmarks.
+    const family=lessonsById('BV11KHaeyEB7');
+    const fox=[1,2,3,4,6,7,8,9,10,11,12,13,14,15,5,16,17,18,19,20].map(page=>family.find(e=>e.page===page));
     const peppa=[
       [375425,301,"泥坑",0],
       [375426,301,"恐龙先生弄丢了",0],
@@ -448,7 +442,9 @@ const Cinema=(()=>{
   {"word":"sun","title":"Alphablocks · Rainbow","time":"5:06","bvid":"BV1Av2oBUEGA","page":49,"cid":34557201064,"height":720,"picture":"☀️"}
 ]],
       ['world','单词世界','🌏',episodes.filter(e=>e.title.startsWith('WordWorld ·'))],
-      ['fox','小狐狸拼读','🦊',fox.concat(episodes.filter(e=>e.title.startsWith('Word Families ·')&&(e.page===5||e.page>=16)).sort((a,b)=>a.page-b.page))],
+      ['leo','卡车利奥','🚚',episodes.filter(e=>e.title.startsWith('卡车利奥 ·'))],
+      ['carl','卡尔洗车店','🫧',episodes.filter(e=>e.title.startsWith('卡尔洗车店 ·'))],
+      ['fox','小狐狸拼读','🦊',fox],
       ['daily','亲子英语','🎒',daily],
       ['role','角色扮演','🎭',lessonsById('BV1h5411D7n9')],
       ['tire','汽车小镇','🚗',[

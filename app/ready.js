@@ -45,7 +45,7 @@ const HomeAssets=(()=>{
       data=new Blob(parts,{type});
     }else data=await response.blob();
     if(!data.size||signal.aborted)throw Error('Incomplete '+file);
-    if((file===voicePackURL||file===bluePack.url)&&window.crypto?.subtle){
+    if((file===voicePackURL||file===bluePack.url||file===lemonPack.url)&&window.crypto?.subtle){
       const digest=await crypto.subtle.digest('SHA-256',await data.arrayBuffer());
       const version=Array.from(new Uint8Array(digest).slice(0,6),n=>n.toString(16).padStart(2,'0')).join('');
       if(key.searchParams.get('v')!==version)throw Error('Incomplete voice pack');

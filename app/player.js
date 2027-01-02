@@ -95,12 +95,15 @@ function episodePlayerURL(episode,mobile=nativeMovieStart,start=episodeTiming(ep
   const source=episode.episodeId?
     'seasonId='+episode.seasonId+'&episodeId='+episode.episodeId:
     'bvid='+episode.bvid+'&p='+episode.page+(episode.cid?'&cid='+episode.cid:'');
-  return 'https://player.bilibili.com/player.html?'+source+(start?'&t='+start:'')+
+  // Cinema bookmarks and the lesson clock are relative to the chosen story.
+  const position=(episode.offset||0)+start;
+  return 'https://player.bilibili.com/player.html?'+source+(position?'&t='+position:'')+
     '&high_quality=1&danmaku=0&muted=0'+(mobile?'&autoplay=0&poster=1':'&autoplay=1');
 }
 
 function episodeFrame(episode,start){
   const player=document.createElement('iframe');
+  if(episode.aspect==='4:3'||episode.aspect==='5:4')player.className='classic';
   player.title=episode.title;
   player.referrerPolicy='strict-origin-when-cross-origin';
   player.src=episodePlayerURL(episode,nativeMovieStart,start);
@@ -197,7 +200,6 @@ function startCinemaPlayer(screen,episode,bookmark){
     frame.allow="autoplay; fullscreen 'none'; picture-in-picture 'none'";
     frame.tabIndex=-1;
     frame.inert=!nativeMovieStart;
-    if(episode.aspect==='4:3')frame.className='classic';
     frame.onload=()=>{
       if(disposed||frame!==player)return;
       frame.onload=null;
@@ -288,7 +290,6 @@ function startEpisode(screen,episode,finish,onSkipReady){
   // All lessons use the same controls. Seeking is reserved for the cinema.
   player.tabIndex=-1;
   player.inert=!nativeMovieStart;
-  if(episode.aspect==='4:3')player.className='classic';
   if(nativeMovieStart)screen.classList.add('movie-loading');
   screen.oncontextmenu=event=>event.preventDefault();
   player.allow="autoplay; fullscreen 'none'; picture-in-picture 'none'";

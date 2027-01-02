@@ -10,16 +10,22 @@ function prepareVoice(progress){
     packSource=URL.createObjectURL(data);
   });
 }
-// Extra recordings stay out of the home preload. Preload during the first
-// blue-egg video, or on demand when a saved game resumes on a practice card.
-let blueSource,blueDownload;
-function prepareBlue(){
-  if(HomeAssets.local)blueSource=bluePack.url;
-  if(blueSource)return Promise.resolve(blueSource);
-  return blueDownload??=HomeAssets.blob(bluePack.url)
-    .then(blob=>blueSource=URL.createObjectURL(blob.slice(0,blob.size,'audio/mpeg')))
-    .catch(()=>{blueDownload=null;return null});
+// Load each expansion during its first video or when resuming a practice card.
+const lessonTracks=new Map();
+function prepareTrack(pack){
+  if(HomeAssets.local)return Promise.resolve(pack.url);
+  if(!lessonTracks.has(pack)){
+    const track={};
+    track.pending=HomeAssets.blob(pack.url)
+      .then(blob=>track.source=URL.createObjectURL(blob.slice(0,blob.size,'audio/mpeg')))
+      .catch(()=>{lessonTracks.delete(pack);return null});
+    lessonTracks.set(pack,track);
+  }
+  return lessonTracks.get(pack).pending;
 }
+const prepareBlue=()=>prepareTrack(bluePack);
+const prepareLemon=()=>prepareTrack(lemonPack);
+const trackURL=pack=>lessonTracks.get(pack)?.source||pack.url;
 // Optional home-only speech is cached separately so it cannot block a lesson.
 let homeSource=homeVoiceURL,homeDownload;
 function prepareHomeVoice(){
@@ -64,7 +70,8 @@ function demonstrate(text,slow=false){
   const words=Array.from(text.matchAll(/[a-z]+(?:['’][a-z]+)*/gi));
   if(words.length<2||typeof wordSegments==='undefined')return speak(text,slow);
   const keys=words.map(w=>w[0].toLowerCase().replace('’',"'"));
-  const ranges=keys.map(key=>wordSegments[key]||bluePack.words[key]);
+  const packs=keys.map(key=>wordSegments[key]?null:bluePack.words[key]?bluePack:lemonPack);
+  const ranges=keys.map((key,i)=>wordSegments[key]||packs[i].words[key]);
   if(ranges.some(r=>!r))return speak(text,slow);
   stopVoice();
   const token=voiceRun;
@@ -78,13 +85,13 @@ function demonstrate(text,slow=false){
   // Don't wait for the two full packs: on a cold start the browser can
   // seek directly over HTTP, while play() still belongs to the user's tap.
   if(keys.some(key=>wordSegments[key]))prepareWords();
-  if(keys.some(key=>!wordSegments[key]))prepareBlue();
+  for(const pack of new Set(packs))if(pack)prepareTrack(pack);
   let index=0;
   function next(){
     if(token!==voiceRun)return;
     if(index===words.length)return whole();
     const word=words[index],range=ranges[index];
-    const source=wordSegments[keys[index]]?(wordSource||wordPackURL):(blueSource||bluePack.url);
+    const source=packs[index]?trackURL(packs[index]):(wordSource||wordPackURL);
     playSegment(source,range,1,()=>{
       if(!line)return;
       const mark=document.createElement('mark');
@@ -132,9 +139,11 @@ function speak(text, slow=false, lang='en-US', {gate=false}={}) {
   stopVoice();
   const token=voiceRun;
   const extra=lang==='en-US'&&homeSpeech[text];
-  const addition=lang==='zh-CN'?bluePack.chinese[text]:bluePack.english[text];
-  if(addition&&!extra)prepareBlue();
-  const source=extra?homeSource:addition?(blueSource||bluePack.url):packSource;
+  const group=lang==='zh-CN'?'chinese':'english';
+  const pack=bluePack[group][text]?bluePack:lemonPack;
+  const addition=pack[group][text];
+  if(addition&&!extra)prepareTrack(pack);
+  const source=extra?homeSource:addition?trackURL(pack):packSource;
   const range=extra?[extra.start,extra.end]:addition?addition:lang==='zh-CN' && typeof meaningSegments!=='undefined'
     ? meaningSegments[text]
     : lang==='en-US' && voiceSegments[samples[text]];
@@ -156,7 +165,8 @@ function speak(text, slow=false, lang='en-US', {gate=false}={}) {
     speechSynthesis.speak(line);
   }
   if(!range)return gate?Promise.reject(new Error('Missing greeting')):fallback();
-  const cues=lang==='en-US'&&bluePack.cues[text];
+  const pattern=lang==='en-US'&&game.querySelector('.phrase .pattern');
+  const cues=lang==='en-US'&&(pattern?lemonPack.cues[text]:bluePack.cues[text]);
   const letters=cues&&game.querySelector('.phrase .sounds');
   const rate=letters?(slow ? .62 : .78):slow ? .76 : 1;
   function lightLetters(){
@@ -164,8 +174,9 @@ function speak(text, slow=false, lang='en-US', {gate=false}={}) {
     const start=range[0];
     // Cue times are in hundredths of a second in the actual recording.
     [...letters.children].forEach((letter,i)=>{
-      const from=cues[Math.min(i,cues.length-2)]/100;
-      const end=cues[Math.min(i+1,cues.length-1)]/100;
+      const j=pattern?0:i;
+      const from=cues[Math.min(j,cues.length-2)]/100;
+      const end=cues[Math.min(j+1,cues.length-1)]/100;
       const duration=Math.max(.16,end-from)*1000/rate;
       const delay=(start+from-playerVoice.currentTime)*1000/rate;
       if(letter.animate&&!reduced.matches)letter.animate([

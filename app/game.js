@@ -46,17 +46,20 @@ const backBtn=()=>circle('map','回地图','back');
 const totalFood=()=>state.bag.reduce((a,b)=>a+b,0);
 const times=(n,fn)=>Array.from({length:n},(_,i)=>fn(i));
 // Keep the first 50 lessons and their practice IDs stable for existing saves.
-const lessonCount=c=>c<10?5:6;
-const lessonIndex=(c,k)=>Math.min(c,10)*5+Math.max(0,c-10)*6+k;
+const lessonCount=c=>c<10?5:c<20?6:7;
+const chapterStarts=[0];
+for(let c=0;c<chapters.length;c++)chapterStarts.push(chapterStarts[c]+lessonCount(c));
+const lessonIndex=(c,k)=>chapterStarts[c]+k;
 const questionCount=c=>c<10?5:10;
 const cardCount=index=>1+lessons[index].words.length;
 const cardId=(index,step=0)=>index<50?index*3+step:150+(index-50)*5+step;
 const cardLesson=id=>id<150?Math.floor(id/3):50+Math.floor((id-150)/5);
-const chapterForCard=id=>id<150?Math.floor(id/15):10+Math.floor((cardLesson(id)-50)/6);
+const chapterForCard=id=>chapterStarts.findIndex(start=>start>cardLesson(id))-1;
 function extendSave(data){
-  if(Array.isArray(data?.steps)&&data.steps.length===50&&Array.isArray(data.tests)&&data.tests.length===10){
-    return {...data,steps:data.steps.concat(times(lessons.length-50,()=>0)),
-      tests:data.tests.concat(times(chapters.length-10,()=>[]))};
+  if(Array.isArray(data?.steps)&&Array.isArray(data.tests)&&[10,20].includes(data.tests.length)&&
+      data.steps.length===chapterStarts[data.tests.length]){
+    return {...data,steps:data.steps.concat(times(lessons.length-data.steps.length,()=>0)),
+      tests:data.tests.concat(times(chapters.length-data.tests.length,()=>[]))};
   }
   return data;
 }
@@ -254,7 +257,7 @@ function show(page,content,bg=0){
   game.classList.remove('hatching','is-feeding','basket-open');
   afterBasket=null;
   game.dataset.page=page;
-  setScene(bg%10);
+  setScene(bg>=20?bg:bg%10);
   game.innerHTML=content;
   Motion.mount();
   document.body.scrollTop=0;
@@ -796,7 +799,9 @@ const maps={
   5:{points:[[86,305],[300,391],[86,477],[300,563],[86,649]],egg:[231,602],
     wide:[[-98,472],[20,532],[140,472],[260,532],[380,472]],path:road+wideRoad},
   6:{points:[[300,284],[86,366],[300,448],[86,530],[300,612],[86,694]],egg:[231,657],
-    wide:[[-115,466],[-15,540],[85,466],[185,540],[285,466],[385,540]],path:blueRoad}
+    wide:[[-115,466],[-15,540],[85,466],[185,540],[285,466],[385,540]],path:blueRoad},
+  7:{points:[[86,266],[300,342],[86,418],[300,494],[86,570],[300,646],[86,722]],egg:[231,657],
+    wide:[[-131,458],[-45,548],[41,458],[127,548],[213,458],[299,548],[385,458]],path:lemonRoad}
 };
 function map(c=state.chapter){
   if(c<0||c>openChapter())return;
@@ -814,7 +819,10 @@ function map(c=state.chapter){
     const enabled=ok||active||k===0||done(c,k-1);
     body+=button('lesson:'+k,'a node '+(active?'active':ok?'done':enabled?'':'fade'),
       '第 '+(k+1)+' 关 '+episodes[lessonIndex(c,k)].title+(ok?' 已学':''),ok&&!active?icon('check',39)+div('num','',k+1):k+1,xy(x,y),!enabled);
-    if(active)body+=Motion.markup(state.pet,0,105,x-53,y-133);
+    if(active){
+      const size=points.length===7&&k===0?80:105;
+      body+=Motion.markup(state.pet,0,size,x-Math.ceil(size/2),y-36-Math.round(.924*size));
+    }
   });
   const egg=pending(c+1),hatched=finished&&!egg;
   body+=button('exam','a nest-end '+(!ready?'fade':hatched?'':'lit'),
@@ -901,7 +909,8 @@ function leaveMovie(){
 }
 function movie(k,step,playing=false){
   const c=state.chapter,index=lessonIndex(c,k);
-  if(c>=10)prepareBlue();
+  if(c>=20)prepareLemon();
+  else if(c>=10)prepareBlue();
   const episode=episodes[index];
   study={c,k,step,id:cardId(index,step)};
   if(!done(c,k)||state.resume[c]?.k===k){
@@ -922,7 +931,8 @@ function showFilm(episode,playing,bg,library=null){
     div('cover-label','',episode.title)+div('poster-play','',icon('play',44))+
     div('duration','',episodeTiming(episode).label));
   const usePlayer=playing||nativeMovieStart;
-  const box=div('movie-frame'+(episode.aspect==='4:3'?' movie-classic':''),'',
+  const ratio=episode.aspect==='5:4'?' movie-classic movie-five-four':episode.aspect==='4:3'?' movie-classic':'';
+  const box=div('movie-frame'+ratio,'',
     (usePlayer?div('movie-screen',''):poster)+expand);
   show('movie',div(library?'movie-stage cinema-stage':'movie-stage','',div('movie-layer','',back+language+skip+box)),bg);
   film={episode,library,english};
@@ -1024,7 +1034,8 @@ function cancelWordMic(){
 }
 function learn(k,step){
   const c=state.chapter,id=cardId(lessonIndex(c,k),step);
-  if(c>=10)prepareBlue();
+  if(c>=20)prepareLemon();
+  else if(c>=10)prepareBlue();
   study={c,k,step,id};
   state.resume[c]={k,step,mode:'learn',episode:lessonIndex(c,k)};save();
   const entry=phraseById(id);
@@ -1033,8 +1044,15 @@ function learn(k,step){
     idlePet(279,58,243)+
     button('meaning','mid panel row context','听中文 '+entry[1],picture(entry),'top:542px')+
     '<div class="mid row lesson-actions" aria-live="polite"></div>',c);
-  const phonics=lessons[lessonIndex(c,k)].phonics;
-  if(phonics&&step===0){
+  const {phonics,pattern}=lessons[lessonIndex(c,k)];
+  if(pattern&&step===0){
+    // Split vowels (i_e in bike) keep the consonant in its natural position.
+    const first=sample.indexOf(pattern.split('_')[0]);
+    const highlighted=pattern.includes('_')?[first,first+2]:times(pattern.length,i=>first+i);
+    const line=game.querySelector('.phrase');
+    line.innerHTML='<span class="sounds pattern">'+[...sample].map((ch,i)=>
+      highlighted.includes(i)?'<b>'+ch+'</b>':ch).join('')+'</span>';
+  }else if(phonics&&step===0){
     const line=game.querySelector('.phrase');
     const blend=phonics.includes('-');
     const parts=blend?[...sample]:[sample[0],sample.slice(1)];
@@ -1073,6 +1091,7 @@ function exam(){
 }
 function ask(){
   const {c,queue,correct}=quiz, n=queue[0],size=lessonCount(c);
+  if(c>=20)return askLemon(lemonTests[c-20][n]);
   // First check each lesson, then listen for details in four short phrases.
   const extra=n>=size;
   const index=lessonIndex(c,extra?[0,1,c===13?5:3,4][n-size]:n);
@@ -1105,6 +1124,34 @@ function ask(){
     div('speak','',icon('sound',28))+div('sound-cue','',blend?sample[0]+' _ '+sample[2]:'_ '+sample.slice(1)),
     'top:126px'):wordBar(sample);
   show('quiz',backBtn()+progress(correct.length,count)+prompt+idlePet(166,117,249)+cards,c);
+  speak(sample);
+}
+// Position words need the same objects in different places.
+function sceneSymbol(symbol){
+  const [object,position]=symbol.split(':');
+  if(!position)return div('symbol','',symbol);
+  if(object==='scoops'){
+    return div('sundae','',times(Number(position),()=>'<i></i>').join(''));
+  }
+  const subject=object==='log'?'🐶':'🦷';
+  return div('symbol position-pic '+position,'',div('subject','',subject)+div(object,'',''));
+}
+function askLemon(question){
+  const {c,correct}=quiz;
+  const id=cardId(lessonIndex(c,question.lesson),question.step);
+  [sample,quiz.meaning]=phraseById(id);
+  const order=randomOrder([0,1,2]);
+  quiz.answer=order.indexOf(question.answer);
+  const cards=order.map((index,i)=>{
+    const [label,symbol]=question.choices[index];
+    const content=question.gap?div('sound-option','',label):
+      sceneSymbol(symbol)+div('meaning','',label);
+    return button('pick:'+i,'a glass row question lemon-choice'+(question.step?' detail-choice':''),label,content,
+      xy(...[[29,436],[209,436],[119,609]][i]));
+  }).join('');
+  const prompt=question.gap?button('again','mid panel row word','再听一遍',
+    div('speak','',icon('sound',28))+div('sound-cue','',question.gap),'top:126px'):wordBar(sample);
+  show('quiz',backBtn()+progress(correct.length,questionCount(c))+prompt+idlePet(166,117,249)+cards,c);
   speak(sample);
 }
 function answer(i){
