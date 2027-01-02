@@ -752,20 +752,27 @@ function microphone(){
     dismissSoon();
   });
 }
-function tile(id){
+function tile(id,showName=false){
   const current=id===state.pet,egg=pending(id),locked=!egg&&!state.owned.includes(id);
   const action=locked?'pet-map':(egg?'hatch:':'pet:')+id;
-  const label=locked?'Level '+id+' 恐龙蛋，打开关卡地图':egg?'孵化 Level '+id+' 恐龙蛋':
-    (current?'当前首页伙伴，':'选择')+pets[id].name;
+  const name=pets[id].name;
+  const label=locked?'Level '+id+' '+name+'蛋，打开关卡地图':egg?'孵化 Level '+id+' '+name+'蛋':
+    (current?'当前首页伙伴，':'选择')+name;
   const image=locked||egg?img(eggForLevel(id),'collection-egg'):img(dragon(id));
   const badge=current?div('count','',icon('check',20)):egg?div('hatch-star','',icon('star',26)):'';
-  return button(action,'tile'+(current?' sel':locked?' locked':egg?' pending':''),label,image+badge);
+  const caption=showName?'<span class="pet-name">'+name+'</span>':'';
+  return button(action,'tile'+(current?' sel':locked?' locked':egg?' pending':''),label,image+caption+badge);
 }
 function collection(){
   show('pets',button('home','backdrop','返回首页','')+title('我的恐龙',127)+closeBtn()+
-    mid('panel list many',222,pets.map((_,id)=>tile(id)).join('')));
+    mid('panel list many',222,pets.map((_,id)=>tile(id,true)).join('')));
   const grid=game.querySelector('.many'),selected=grid.querySelector('.sel');
-  if(selected)grid.scrollTop=Math.max(0,selected.offsetTop-grid.clientHeight/2+selected.offsetHeight/2);
+  if(selected){
+    const first=grid.firstElementChild;
+    const row=selected.offsetHeight+parseFloat(getComputedStyle(grid).rowGap);
+    const above=Math.floor((grid.clientHeight-selected.offsetHeight)/2/row);
+    grid.scrollTop=Math.max(0,selected.offsetTop-first.offsetTop-above*row);
+  }
 }
 function hatch(id){
   if(!pending(id))return;
@@ -959,8 +966,7 @@ function playMovie(resumeAt){
   if(skip)skip.disabled=!library;
   if(library){
     const source=resumeAt?{...selected,resumeAt}:selected;
-    movieSession=startCinemaPlayer(screen,source);
-    library.bookmark(episodeTiming(source).start,english);
+    movieSession=startCinemaPlayer(screen,source,time=>library.bookmark(time,english));
     return;
   }
   const finish=()=>{

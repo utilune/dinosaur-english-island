@@ -101,7 +101,12 @@ body:has([data-page=talk]) #notice{bottom:40%;z-index:5}
 .list{max-height:546px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y}
 .list .tile{touch-action:pan-y}
 .list.many{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;padding:14px 11px 19px}
-.many .tile{width:98px;height:111px}.many .tile img{width:89px;height:96px}
+.many .tile{width:98px;height:117px;grid-template-rows:86px 22px;align-content:center}
+.many .tile img{width:86px;height:84px}
+.pet-name{color:#194f39;font:800 16px/22px "PingFang SC","Microsoft YaHei",sans-serif;white-space:nowrap}
+.locked .pet-name{color:#506642}
+.sel .pet-name{color:#794111}
+.many .tile.sel .count{top:-5px;bottom:auto;left:-4px;right:auto;width:28px;min-width:28px;height:28px;border-width:2px}
 .tile .count{display:grid;place-items:center}
 .many .tile .collection-egg{width:60px;height:77px;filter:drop-shadow(0 4px 2px #39541d33)}
 .tile.locked{background:linear-gradient(#f6f9e9,#e8f1d6)}
@@ -468,18 +473,12 @@ body:has(.wide [data-page=talk]) #notice{bottom:76%}
 .save-panel .green,.save-panel .use-save{background:linear-gradient(#1b9470,#0c765b);color:white;box-shadow:0 3px #08553e}
 .save-panel form button{width:100%;font-size:17px}
 .video-logins{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:10px}
-.video-logins button{padding-inline:6px;font-size:14px}
+.video-logins a{
+  display:grid;place-items:center;min-height:44px;border-radius:24px;padding:6px;
+  font-size:14px;font-weight:800;text-decoration:none
+}
 .save-panel .bili-entry{background:#e2f3fa;color:#15526f}
 .save-panel .tencent-entry{background:#e0f5eb;color:#10604b}
-.save-panel.video-account{width:min(1150px,96vw);max-height:96vh;max-height:96dvh;padding:12px}
-.video-account .login-bar{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.video-account .login-bar a{font:600 14px system-ui;color:#15526f;text-underline-offset:3px}
-.save-panel.video-account p{margin:6px 0 10px;font-size:13px}
-.video-account iframe{display:block;width:100%;height:clamp(320px,66vh,660px);height:clamp(320px,66dvh,660px);border:0;border-radius:14px;background:white}
-@media(max-height:500px){
-  .video-account iframe{height:70vh;height:70dvh}
-  .video-account header{position:sticky;top:0;background:ivory;z-index:1}
-}
 .save-actions{margin-top:16px}.save-actions button{flex:1}
 .save-list{display:grid;gap:10px;margin-top:12px}
 .save-list article{background:#fff;border:2px solid #e0e9ce;border-radius:20px;padding:11px 13px}

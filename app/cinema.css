@@ -91,13 +91,45 @@
   .cinema-episode small{font-size:12px}
   .cinema-episode svg{width:24px;height:24px}
 }
-/* Cinema exposes the complete embedded player, including its own seek bar. */
+/* Reuse the lesson iframe margins and first mobile tap area. */
 html:has(.cinema-player){overscroll-behavior-x:none}
-.movie-screen.cinema-player{touch-action:auto}
-.cinema-player iframe{top:0;height:100%;pointer-events:auto}
+.movie-screen.cinema-player{background:radial-gradient(ellipse at 50% 30%,#174d42,#071d20)}
 .cinema-stage .movie-frame:focus-within{outline:0}
-.cinema-stage .movie-expand,.cinema-player + .movie-expand{top:6px;left:6px;right:auto;bottom:auto}
-.movie-full .cinema-player + .movie-expand{top:calc(var(--safe-t) + var(--film-back) + var(--film-gap) + 8px);left:6px}
+.cinema-stage :is(.movie-expand,.movie-nav){transition:opacity .2s}
+.cinema-wake{display:none;position:absolute;inset:0;width:100%;height:100%;z-index:2}
+.cinema-stage.movie-quiet .cinema-wake{display:block;cursor:none}
+.cinema-stage .movie-frame{--bar-gap:clamp(4px,1.3cqw,14px)}
+.cinema-stage .movie-expand{
+  top:auto;bottom:max(var(--bar-gap),var(--safe-b));right:max(var(--bar-gap),var(--safe-r));
+  width:44px;background:transparent;box-shadow:none
+}
+.cinema-hint{
+  position:absolute;top:44%;left:50%;transform:translate(-50%,-50%);z-index:1;
+  font:700 clamp(16px,3cqw,24px)/1.25 system-ui;color:white;pointer-events:none;white-space:nowrap
+}
+.cinema-player.movie-start .cinema-hint{
+  top:5%;transform:translateX(-50%);font-size:14px;border-radius:22px;padding:6px 14px;background:#071d20cb
+}
+.cinema-bar{
+  position:absolute;z-index:2;bottom:max(var(--bar-gap),var(--safe-b));
+  left:max(var(--bar-gap),var(--safe-l));right:max(var(--bar-gap),var(--safe-r));
+  display:flex;align-items:center;gap:clamp(4px,1.3cqw,16px);padding-right:48px;
+  color:white;background:#062629e6;border-radius:24px;height:44px;
+  transition:opacity .2s;box-shadow:0 2px 6px #0002
+}
+.cinema-stage.movie-quiet .cinema-bar{opacity:0;pointer-events:none}
+.cinema-toggle{width:44px;height:44px;display:grid;place-items:center;flex:none;color:#ffdc61;border-radius:50%}
+.cinema-toggle:disabled{opacity:.5}
+.cinema-time{font:700 clamp(11px,1.65cqw,15px)/1 system-ui;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cinema-bar input{
+  appearance:none;-webkit-appearance:none;min-width:0;margin:0;flex:1;height:42px;
+  background:linear-gradient(to right,#ffd447 var(--fill),#ffffff61 var(--fill)) center/100% 6px no-repeat;
+  touch-action:none;cursor:pointer;accent-color:#ffd447
+}
+.cinema-bar input::-webkit-slider-thumb{
+  -webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#ffcf30;border:3px solid white
+}
+.cinema-bar input::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:#ffcf30;border:3px solid white}
 @media (max-width:355px){
   #game[data-page=cinema]{padding-inline:6px}
   .cinema-card strong{font-size:12px}
