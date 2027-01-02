@@ -8,6 +8,15 @@ const SaveFiles=(()=>{
   const record=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
   const table=(v,n,test)=>record(v)&&Object.entries(v).every(([k,item])=>
     String(+k)===k&&num(+k,n-1)&&test(item,+k));
+  function arenaReview(entries,slots){
+    return Array.isArray(entries)&&entries.length<=6*slots&&entries.every(q=>{
+      if(!record(q)||!num(q.id,slots-1))return false;
+      if(q.type==='spell')return num(q.index);
+      if(q.type==='link'||q.type==='listen')return ids(q.others,slots)&&
+        q.others.length>=1&&q.others.length<=2&&!q.others.includes(q.id);
+      return ['order','count','paint'].includes(q.type);
+    });
+  }
   function checked(data){
     data=extendSave(data);
     const expanded=data?.course===3;
@@ -19,6 +28,7 @@ const SaveFiles=(()=>{
       !list(data.tests,chapters.length,(t,c)=>ids(t,expanded?questionCount(c):lessonCount(c)))||
       !ids(data.recent,slots)||!ids(data.review,slots)||
       (data.arenaScores!==undefined&&!table(data.arenaScores,pets.length,Number.isSafeInteger))||
+      (data.arenaReview!==undefined&&!arenaReview(data.arenaReview,slots))||
       !table(data.wordRewards,lessons.length,n=>num(n,foods.length-1))||!table(data.misses,slots,n=>num(n,2))||
       !table(data.fullness,pets.length,r=>record(r)&&num(r.value,5)&&num(r.at,8640000000000000))||
       !table(data.resume,chapters.length,(r,c)=>record(r)&&num(r.k,lessonCount(c)-1)&&num(r.step,expanded?cardCount(lessonIndex(c,r.k))-1:2)&&

@@ -7,7 +7,7 @@ const Arena=(()=>{
   const tokens=text=>text.split(/\s+/);
   const cmd=(id,cls,label,html=label,disabled=false)=>button('duel:'+id,cls,label,html,'',disabled);
   const query=s=>game.querySelector(s);
-  let pool,pair,scope,match,choosing;
+  let pool,pair,match,choosing;
   const points=id=>state.arenaScores[id]??0;
   const badge=id=>'<span class="arena-points" title="斗兽场积分">'+cup+points(id)+' 分</span>';
 
@@ -19,7 +19,7 @@ const Arena=(()=>{
       for(let step=0;step<steps;step++){
         const id=cardId(index,step);
         const [en,zh,sign,detail]=phraseById(id);
-        list.push({id,en,zh,sign,detail,chapter:chapterForCard(id)});
+        list.push({id,en,zh,sign,detail});
       }
     });
     return list;
@@ -53,63 +53,98 @@ const Arena=(()=>{
       return item;
     }
     const groups={paint:colors,link:short,count:counts,spell:words,order:phrases,listen:pictures};
+    const deck=[];
+    // Rebuild from learned cards only. Keep the original spelling gap or
+    // matching group, but shuffle choices so positions don't give answers away.
+    for(const entry of state.arenaReview){
+      const list=groups[entry.type];
+      const card=cards.find(x=>x.id===entry.id);
+      if(!card||!list)continue;
+      if(entry.type==='spell'){
+        if(!/[a-z]/i.test(card.en[entry.index]||''))continue;
+      }else if(!list.includes(card))continue;
+      const q=makeQuestion(entry.type,card,list,entry);
+      if(!q)continue;
+      deck.push(q);
+      for(const target of q.left||[card])used.add(clean(target.en));
+      if(deck.length===2)break;
+    }
+    const retries=deck.length;
     const available=type=>groups[type].length>=(type==='link'||type==='listen'?2:1);
     const types=['paint','link'].filter(available);
-    types.push(...randomOrder(['count','spell','order','listen'].filter(available)).slice(0,rounds-types.length));
-    const deck=[];
+    types.push(...randomOrder(['count','spell','order','listen'].filter(available)));
     while(deck.length<rounds){
       const before=deck.length;
-      for(const type of randomOrder(types)){
-        if(deck.length===rounds)break;
+      const fresh=types.filter(type=>!deck.some(q=>q.type===type));
+      for(const type of randomOrder((fresh.length?fresh:types).slice(0,rounds-deck.length))){
         const list=groups[type];
-        const card=next(list);
-        const q={type,card};
-        if(type==='paint'){
-          q.answer=card.detail||card.en;
-          q.shape=card.detail?card.sign:'⚽';
-          q.options=randomOrder([q.answer,...randomOrder(Object.keys(colorsZh).filter(c=>c!==q.answer)).slice(0,3)]);
-        }else if(type==='count'){
-          q.answer=Number(card.detail||card.sign);
-          q.options=randomOrder([q.answer,...randomOrder(times(10,i=>i+1).filter(n=>n!==q.answer)).slice(0,2)]);
-        }else if(type==='spell'){
-          q.index=pick([...card.en.matchAll(/[a-z]/ig)]).index;
-          q.answer=card.en[q.index];
-          const letters=q.answer===q.answer.toUpperCase()?'ABCDEFGHIJKLMNOPQRSTUVWXYZ':'abcdefghijklmnopqrstuvwxyz';
-          q.options=randomOrder([q.answer,...randomOrder([...letters].filter(l=>l!==q.answer)).slice(0,2)]);
-        }else if(type==='order'){
-          q.parts=tokens(card.en);
-          q.options=randomOrder(q.parts);
-          if(q.options.join(' ')===card.en)q.options.push(q.options.shift());
-          q.picked=[];
-        }else{
-          const items=distinct(list,card);
-          if(items.length<2)continue;
-          if(type==='listen'){
-            q.options=randomOrder(items);
-            q.answer=card;
-          }else{
-            q.left=randomOrder(items);
-            q.right=randomOrder(items);
-            if(q.left.every((x,i)=>x===q.right[i]))q.right.push(q.right.shift());
-            q.pairs=[];
-          }
-        }
-        deck.push(q);
+        const q=makeQuestion(type,next(list),list);
+        if(q)deck.push(q);
       }
       // Even a single greeting such as "Hello!" is enough for a first practice.
       if(deck.length===before){
-        words.push(...cards.filter(x=>/[a-z]/i.test(x.en)));
+        if(!words.length)words.push(...cards.filter(x=>/[a-z]/i.test(x.en)));
         if(!words.length)return [];
         types.splice(0,types.length,'spell');
       }
     }
+    if(retries===2)[deck[1],deck[2]]=[deck[2],deck[1]];
     return deck;
+  }
+
+  function makeQuestion(type,card,list,retry){
+    const q={type,card,retry};
+    if(type==='paint'){
+      q.answer=card.detail||card.en;
+      q.shape=card.detail?card.sign:'⚽';
+      q.options=randomOrder([q.answer,...randomOrder(Object.keys(colorsZh).filter(c=>c!==q.answer)).slice(0,3)]);
+    }else if(type==='count'){
+      q.answer=Number(card.detail||card.sign);
+      q.options=randomOrder([q.answer,...randomOrder(times(10,i=>i+1).filter(n=>n!==q.answer)).slice(0,2)]);
+    }else if(type==='spell'){
+      q.index=retry?.index??pick([...card.en.matchAll(/[a-z]/ig)]).index;
+      q.answer=card.en[q.index];
+      const letters=q.answer===q.answer.toUpperCase()?'ABCDEFGHIJKLMNOPQRSTUVWXYZ':'abcdefghijklmnopqrstuvwxyz';
+      q.options=randomOrder([q.answer,...randomOrder([...letters].filter(l=>l!==q.answer)).slice(0,2)]);
+    }else if(type==='order'){
+      q.parts=tokens(card.en);
+      q.options=randomOrder(q.parts);
+      if(q.options.join(' ')===card.en)q.options.push(q.options.shift());
+      q.picked=[];
+    }else{
+      const items=retry?[card,...retry.others.map(id=>list.find(x=>x.id===id))]:distinct(list,card);
+      if(items.length<2||items.some(x=>!x))return null;
+      if(type==='listen'){
+        q.options=randomOrder(items);
+        q.answer=card;
+      }else{
+        q.left=randomOrder(items);
+        q.right=randomOrder(items);
+        if(q.left.every((x,i)=>x===q.right[i]))q.right.push(q.right.shift());
+        q.pairs=[];
+      }
+    }
+    return q;
+  }
+
+  function updateReview(q,correct){
+    const {type,card,retry}=q;
+    const pending=state.arenaReview.filter(entry=>entry!==retry&&
+      !(entry.type===type&&(entry.id===card.id||(correct&&q.left?.some(x=>x.id===entry.id)))));
+    if(correct&&pending.length===state.arenaReview.length)return false;
+    if(!correct){
+      const entry={type,id:card.id};
+      if(type==='spell')entry.index=q.index;
+      if(type==='link'||type==='listen')entry.others=(q.left||q.options).filter(x=>x!==card).map(x=>x.id);
+      pending.push(entry);
+    }
+    state.arenaReview=pending;
+    return true;
   }
 
   function open(){
     pool=learned();
     pair=[state.pet,state.owned.find(id=>id!==state.pet)];
-    scope=-1;
     lobby();
   }
   function back(){
@@ -144,19 +179,14 @@ const Arena=(()=>{
   function lobby(){
     choosing=null;
     match=null;
-    const chaptersDone=[...new Set(pool.map(x=>x.chapter))];
-    const choices=[-1,...chaptersDone].map(c=>'<option value="'+c+'"'+(scope===c?' selected':'')+'>'+
-      (c<0?'全部已学内容':'第 '+(c+1)+' 章 · '+chapters[c])+'</option>').join('');
     const hint=pair[1]===undefined?'先和训练蛋练习，孵出新伙伴就能对战':'点名字换龙 · 5 回合，答对 3 题获胜';
+    const startLabel=pair[1]===undefined?'开始练习':'开始对战';
     const controls=pool.length?
-      '<p>'+hint+'</p><div class="duel-controls"><label><select aria-label="复习范围">'+choices+'</select></label>'+
-        cmd('start','duel-gold row',pair[1]===undefined?'开始练习':'开始对战',icon('play',22)+(pair[1]===undefined?'开始练习':'开始对战'))+'</div>':
+      '<p>'+hint+'</p>'+cmd('start','duel-gold row',startLabel,icon('play',22)+startLabel):
       '<p>先去学几个单词，再来斗兽场吧！</p>'+button('open-map','duel-gold','去学习','去学习');
     show('arena','<div class="duel-lobby">'+header('<h1>'+cup+'斗兽场</h1>')+stage()+
          '<footer>'+controls+'</footer></div>',24);
     mount();
-    const select=query('select');
-    if(select)select.onchange=()=>{scope=Number(select.value)};
   }
   function picker(side){
     choosing=side;
@@ -179,9 +209,8 @@ const Arena=(()=>{
   }
 
   function start(){
-    const cards=pool.filter(x=>scope<0||x.chapter===scope);
-    if(!cards.length)return lobby();
-    const deck=questions(cards);
+    if(!pool.length)return lobby();
+    const deck=questions(pool);
     if(!deck.length)return notify('先去学几个单词吧！');
     match={deck,turn:0,points:[0,0]};
     show('arena','<div class="duel-match">'+header('<div class="duel-score"></div>')+stage()+
@@ -354,13 +383,14 @@ const Arena=(()=>{
     field.classList.add('clash');
     query('.duel-work').querySelectorAll('button:not(.duel-hear)').forEach(el=>el.disabled=true);
     const last=match.turn===rounds-1;
-    // Settle once on the last answer, even if the child leaves before the result screen.
+    // Save missed questions immediately, but only score a completed duel.
+    if(!slotIsCurrent())return SaveFiles.conflict();
+    const changed=updateReview(q,correct);
     if(last&&pair[1]!==undefined){
-      if(!slotIsCurrent())return SaveFiles.conflict();
       match.delta=match.points[0]>match.points[1]?1:-1;
       state.arenaScores[pair[0]]=points(pair[0])+match.delta;
-      save();
     }
+    if(changed||match.delta)save();
     const area=query('.duel-feedback');
     area.classList.add(correct?'success':'retry');
     area.innerHTML='<span>'+(correct?'答对啦！':pair[1]===undefined?'再记一遍':'对手得分')+'</span>'+
@@ -384,13 +414,14 @@ const Arena=(()=>{
     show('arena','<div class="duel-result">'+header('<h1>'+cup+result+'</h1>')+
       '<section><div class="duel-winner"><span class="pet actor"></span></div>'+
       '<div class="panel"><h2>答对 '+a+' / '+rounds+' 题</h2>'+change+report+
-      '<div class="row">'+cmd('back','duel-change','换一换')+cmd('start','duel-gold','再战一局')+'</div></div></section></div>',24);
+      cmd('rematch','duel-gold','再战一局')+'</div></section></div>',24);
     Motion.arenaLoop(pair[won?0:1]??pair[0],query('.duel-winner .actor'),won||pair[1]!==undefined?1:0);
     if(won)playHatchLight(query('.duel-winner'));
   }
   function action(raw){
     if(game.dataset.page!=='arena')return;
     if(raw==='back')return back();
+    if(raw==='rematch')return lobby();
     if(raw==='swap'&&!match&&pair[1]!==undefined){pair.reverse();return lobby()}
     if(raw.startsWith('choose'))return picker(Number(raw.slice(6)));
     if(raw.startsWith('pet')){

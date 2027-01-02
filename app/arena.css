@@ -57,16 +57,9 @@
   color:#fff59d;-webkit-text-stroke:.13em #903717;paint-order:stroke fill;
   text-shadow:0 .09em #ff9c11;filter:drop-shadow(0 .08em #843317) drop-shadow(0 0 .07em #fff)
 }
-.duel-lobby footer,.duel-controls,.duel-gold,.duel-change{display:flex;align-items:center;justify-content:center}
+.duel-lobby footer,.duel-gold{display:flex;align-items:center;justify-content:center}
 .duel-lobby footer{flex-direction:column;gap:.85em}
 .duel-lobby footer p{padding:.39em 1.2em;color:#fffbe7;background:#632914bd;border-radius:2em;font-size:.94em}
-.duel-controls{gap:1em}
-.duel-controls label{position:relative;color:#205343}
-.duel-controls label:after{content:"";position:absolute;top:38%;right:1.2em;width:.5em;height:.5em;border:solid currentColor;border-width:0 .16em .16em 0;transform:rotate(45deg);pointer-events:none}
-.duel-controls select,.duel-change{
-  appearance:none;font:inherit;color:inherit;background:#fffae9;border:3px solid white;border-radius:2em;cursor:pointer;
-  padding:.72em 2.6em .72em 1.3em;text-align:center;box-shadow:0 .24em #dc9f42,0 .42em .4em #602a2254
-}
 .duel-gold{
   gap:.35em;font-size:1.28em;white-space:nowrap;min-height:48px;border-radius:2em;padding:.52em 1.5em;color:#71380b;
   background:linear-gradient(#fff598,#ffd630 36%,#ffb908);border:.17em solid #fffeea;
@@ -151,16 +144,13 @@
 .duel-missed{overflow:auto;padding:.2em}
 .duel-missed h3{font-size:.94em;color:#8a5a1c}
 .duel-missed button{padding:.5em .3em;width:100%;border-bottom:1px solid #dfddb8;line-height:1.24}
-.duel-result .duel-change{padding:.65em 1em}
-.duel-result .duel-gold{font-size:1.12em;padding:.58em 1em}
+.duel-result .duel-gold{align-self:center;flex:none;font-size:1.12em;padding:.58em 1.65em}
 @media(orientation:portrait){
   #game[data-page=arena]{font-size:clamp(13px,min(4vw,2.55vh),25px)}
   #frame:has([data-page=arena])>.land{object-position:center top}
   .duel-lobby{grid-template-rows:19% 45% 36%}
   .duel-lobby .duel-body{bottom:14%;width:min(118%,38vh)}
   .duel-lobby .duel-ring{height:13%}
-  .duel-controls{flex-direction:column;gap:1.12em}
-  .duel-controls select{max-width:82vw}
   .fighter-name{font-size:.95em;padding:.43em .62em}
   .duel-vs{font-size:2.15em;top:54%}
   .duel-match{grid-template-columns:100%;grid-template-rows:11% 31% 58%}

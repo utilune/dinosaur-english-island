@@ -123,7 +123,7 @@ function phraseById(id){
   return [focus,...words][id-cardId(index)];
 }
 function newState(){
-  return {course:3,first:true,pet:0,owned:[0],arenaScores:{},bag:foods.map(()=>0),chapter:0,
+  return {course:3,first:true,pet:0,owned:[0],arenaScores:{},arenaReview:[],bag:foods.map(()=>0),chapter:0,
     fullness:{},wordRewards:{},misses:{},review:[],steps:times(lessons.length,()=>0),tests:times(chapters.length,()=>[]),recent:[],resume:{},cursor:0};
 }
 function readState(){
