@@ -2,7 +2,8 @@
 .a{position:absolute}.row{display:flex;align-items:center;justify-content:center;gap:10px}.mid{position:absolute;left:50%;transform:translateX(-50%)}
 .headline{position:absolute;width:100%;text-align:center;white-space:nowrap;filter:drop-shadow(0 6px 0 #10513f) drop-shadow(0 5px 3px #14441f55)}
 .char{display:inline-block;position:relative;line-height:1;font-size:57px;letter-spacing:.005em;transform:rotate(var(--r)) translateY(var(--u))}
-.char>i{position:absolute;inset:0;background:linear-gradient(#fffffa 30%,#fff7ce 74%,#ffda6d);color:transparent;background-clip:text;font-style:normal;-webkit-text-stroke:1px #fff5cf}
+/* Keep the rounded letters readable on tablets that paint a text gradient as a rectangle. */
+.char>i{position:absolute;inset:0;color:#fff9d7;font-style:normal;-webkit-text-stroke:1px #fff5cf;text-shadow:0 2px #ffda6d,0 3px #ba8620}
 .char>span{-webkit-text-stroke:11px #145c40;paint-order:stroke; color:#fff8cb;text-shadow:0 4px #c0932d}
 .char b{display:block;position:absolute;inset:0;-webkit-text-stroke:14px #fff3a6;paint-order:stroke;z-index:-1}
 svg{display:block;overflow:visible}
