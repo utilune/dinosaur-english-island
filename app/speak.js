@@ -17,7 +17,7 @@ function prepareBlue(){
   if(HomeAssets.local)blueSource=bluePack.url;
   if(blueSource)return Promise.resolve(blueSource);
   return blueDownload??=HomeAssets.blob(bluePack.url)
-    .then(blob=>blueSource=URL.createObjectURL(blob))
+    .then(blob=>blueSource=URL.createObjectURL(blob.slice(0,blob.size,'audio/mpeg')))
     .catch(()=>{blueDownload=null;return null});
 }
 // Optional home-only speech is cached separately so it cannot block a lesson.
@@ -54,7 +54,7 @@ function stopVoice() {
   clearInterval(voiceTimer);
   restorePhrase?.();
   restorePhrase=null;
-  playerVoice.onerror = playerVoice.onended = null;
+  playerVoice.onloadedmetadata = playerVoice.onerror = playerVoice.onended = null;
   playerVoice.pause();
   window.speechSynthesis?.cancel();
 }
@@ -65,7 +65,6 @@ function demonstrate(text,slow=false){
   if(words.length<2||typeof wordSegments==='undefined')return speak(text,slow);
   const keys=words.map(w=>w[0].toLowerCase().replace('’',"'"));
   const ranges=keys.map(key=>wordSegments[key]||bluePack.words[key]);
-  const needsBlue=keys.some(key=>!wordSegments[key]);
   if(ranges.some(r=>!r))return speak(text,slow);
   stopVoice();
   const token=voiceRun;
@@ -76,50 +75,51 @@ function demonstrate(text,slow=false){
     restorePhrase=()=>line.replaceChildren(...saved);
   }
   const whole=()=>{if(token===voiceRun)speak(text,slow)};
-  function start(source){
+  // Don't wait for the two full packs: on a cold start the browser can
+  // seek directly over HTTP, while play() still belongs to the user's tap.
+  if(keys.some(key=>wordSegments[key]))prepareWords();
+  if(keys.some(key=>!wordSegments[key]))prepareBlue();
+  let index=0;
+  function next(){
     if(token!==voiceRun)return;
-    clearTimeout(voiceTimer);
-    if(!source)return whole();
-    let index=0;
-    function next(){
-      if(token!==voiceRun)return;
-      if(index===words.length)return whole();
-      const word=words[index],range=ranges[index];
-      playSegment(wordSegments[keys[index]]?source:blueSource,range,1,()=>{
-        if(!line)return;
-        const mark=document.createElement('mark');
-        mark.textContent=word[0];
-        line.replaceChildren(text.slice(0,word.index),mark,text.slice(word.index+word[0].length));
-      },()=>{
-        index++;
-        guideVoice(false);
-        voiceTimer=setTimeout(next,index===words.length?320:100);
-      },whole).catch(whole);
-    }
-    next();
+    if(index===words.length)return whole();
+    const word=words[index],range=ranges[index];
+    const source=wordSegments[keys[index]]?(wordSource||wordPackURL):(blueSource||bluePack.url);
+    playSegment(source,range,1,()=>{
+      if(!line)return;
+      const mark=document.createElement('mark');
+      mark.textContent=word[0];
+      line.replaceChildren(text.slice(0,word.index),mark,text.slice(word.index+word[0].length));
+    },()=>{
+      index++;
+      guideVoice(false);
+      voiceTimer=setTimeout(next,index===words.length?320:100);
+    },whole).catch(whole);
   }
-  if(wordSource&&(!needsBlue||blueSource))start(wordSource);
-  else{
-    // A slow or missing optional download must not stall the lesson.
-    voiceTimer=setTimeout(whole,1800);
-    Promise.all([prepareWords(),needsBlue?prepareBlue():true])
-      .then(([words,blue])=>start(blue&&words));
-  }
+  next();
 }
 async function playSegment(source,[start,end],rate,onStart,onEnd,onError){
   const token=voiceRun;
   playerVoice.onerror=onError;
   if(playerVoice.getAttribute('src')!==source)playerVoice.src=source;
   playerVoice.playbackRate=rate;
+  // Some mobile players discard a seek made before metadata is available.
+  playerVoice.onloadedmetadata=()=>{
+    playerVoice.onloadedmetadata=null;
+    if(token===voiceRun&&Math.abs(playerVoice.currentTime-start)>.1)playerVoice.currentTime=start;
+  };
   playerVoice.currentTime=start;
+  // A hanging range request must also leave a way to hear the phrase.
+  if(onError)voiceTimer=setTimeout(onError,4500);
   await playerVoice.play();
   if(token!==voiceRun)return;
+  clearTimeout(voiceTimer);
   guideVoice(true);
   onStart?.();
   function finish(){
     if(token!==voiceRun)return;
     clearInterval(voiceTimer);
-    playerVoice.onended=playerVoice.onerror=null;
+    playerVoice.onloadedmetadata=playerVoice.onended=playerVoice.onerror=null;
     playerVoice.pause();
     onEnd();
   }
@@ -133,7 +133,8 @@ function speak(text, slow=false, lang='en-US', {gate=false}={}) {
   const token=voiceRun;
   const extra=lang==='en-US'&&homeSpeech[text];
   const addition=lang==='zh-CN'?bluePack.chinese[text]:bluePack.english[text];
-  const source=extra?homeSource:addition?blueSource:packSource;
+  if(addition&&!extra)prepareBlue();
+  const source=extra?homeSource:addition?(blueSource||bluePack.url):packSource;
   const range=extra?[extra.start,extra.end]:addition?addition:lang==='zh-CN' && typeof meaningSegments!=='undefined'
     ? meaningSegments[text]
     : lang==='en-US' && voiceSegments[samples[text]];
@@ -146,7 +147,12 @@ function speak(text, slow=false, lang='en-US', {gate=false}={}) {
     line.rate=slow ? 0.72 : 0.9;
     const run=voiceRun;
     line.onstart=()=>{if(run===voiceRun)guideVoice(true)};
-    line.onend=line.onerror=()=>{if(run===voiceRun)guideVoice(false)};
+    line.onend=()=>{if(run===voiceRun)guideVoice(false)};
+    line.onerror=()=>{
+      if(run!==voiceRun)return;
+      guideVoice(false);
+      notify('语音未播放，请点喇叭再试');
+    };
     speechSynthesis.speak(line);
   }
   if(!range)return gate?Promise.reject(new Error('Missing greeting')):fallback();
@@ -174,7 +180,7 @@ function speak(text, slow=false, lang='en-US', {gate=false}={}) {
     if(!src)return fallback();
     return playSegment(src,range,rate,lightLetters,stopVoice,gate?null:fallback);
   };
-  const started=source?play(source):prepareBlue().then(play);
+  const started=play(source);
   if(gate)return started;
   started.catch(e=>{if(e.name!=='AbortError')fallback()});
 }

@@ -119,16 +119,9 @@ function startCinemaPlayer(screen,episode){
 // Only lessons count foreground time after launch or the mobile player's first tap.
 function startEpisode(screen,episode,finish,onSkipReady){
   const player=episodeFrame(episode);
-  // Word Families needs the embedded speed menu. Keep the lesson timer and
-  // navigation separate from the free-viewing player.
-  const interactive=episode.title.startsWith('Word Families ·');
-  if(interactive){
-    screen.classList.add('cinema-player');
-    player.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
-  }else{
-    player.tabIndex=-1;
-    player.inert=!nativeMovieStart;
-  }
+  // All lessons use the same controls. Seeking is reserved for the cinema.
+  player.tabIndex=-1;
+  player.inert=!nativeMovieStart;
   if(episode.aspect==='4:3')player.className='classic';
   if(nativeMovieStart)screen.classList.add('movie-loading');
   screen.oncontextmenu=event=>event.preventDefault();
@@ -165,10 +158,7 @@ function startEpisode(screen,episode,finish,onSkipReady){
   function begin(){
     started=true;
     resetClock();
-    if(interactive){
-      screen.classList.remove('movie-start');
-      MovieView.reveal();
-    }else if(nativeMovieStart){
+    if(nativeMovieStart){
       // Allow the tap/click sequence to finish before disabling embedded controls.
       lockTimer=setTimeout(()=>{
         screen.classList.remove('movie-start');
