@@ -34,7 +34,8 @@ const MovieView=(()=>{
     if(!stage)return;
     stage.classList.remove('movie-quiet');
     clearTimeout(hideTimer);
-    if(stage.querySelector('.movie-screen:not(.movie-start):not(.movie-loading)')){
+    // Pointer events inside an interactive iframe cannot wake hidden exit controls.
+    if(stage.querySelector('.movie-screen:not(.movie-start):not(.movie-loading):not(.cinema-player)')){
       hideTimer=setTimeout(()=>stage?.classList.add('movie-quiet'),2800);
     }
   }
@@ -77,7 +78,8 @@ const MovieView=(()=>{
 function episodeTiming(episode){
   const [minutes,seconds]=episode.time.split(':').map(Number);
   const total=minutes*60+seconds;
-  const start=episode.title.startsWith('Yakka Dee ·')&&total>38?38:0;
+  const intro=episode.title.startsWith('Yakka Dee ·')&&total>38?38:0;
+  const start=episode.resumeAt>=intro&&episode.resumeAt<total-2?episode.resumeAt:intro;
   const length=total-start;
   return {start,duration:length*1000,label:Math.floor(length/60)+':'+String(length%60).padStart(2,'0')};
 }
@@ -92,20 +94,37 @@ function episodePlayerURL(episode,mobile=nativeMovieStart){
     '&high_quality=1&danmaku=0&muted=0'+(mobile?'&autoplay=0&poster=1':'&autoplay=1');
 }
 
-// The external player exposes no reliable play/end events. Count only foreground
-// time after the desktop launch or the mobile player's first interaction.
-function startEpisode(screen,episode,finish,onHalfway){
+function episodeFrame(episode){
   const player=document.createElement('iframe');
   player.title=episode.title;
+  player.referrerPolicy='strict-origin-when-cross-origin';
+  player.src=episodePlayerURL(episode);
+  return player;
+}
+
+// The embedded player owns pause, seeking and playback speed. Wall time
+// cannot tell us when this episode finishes or where a seek landed.
+function startCinemaPlayer(screen,episode){
+  const player=episodeFrame(episode);
+  screen.classList.add('cinema-player');
+  // Keep links and app-opening prompts from navigating the game away.
+  player.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
+  player.allow='autoplay; fullscreen; picture-in-picture';
+  player.allowFullscreen=true;
+  screen.append(player);
+  MovieView.reveal();
+  return {screen,dispose(){player.remove()},canSkip:true};
+}
+
+// Only lessons count foreground time after launch or the mobile player's first tap.
+function startEpisode(screen,episode,finish,onHalfway){
+  const player=episodeFrame(episode);
   if(episode.aspect==='4:3')player.className='classic';
   player.tabIndex=-1;
   player.inert=!nativeMovieStart;
   if(nativeMovieStart)screen.classList.add('movie-loading');
   screen.oncontextmenu=event=>event.preventDefault();
   player.allow="autoplay; fullscreen 'none'; picture-in-picture 'none'";
-  player.referrerPolicy='strict-origin-when-cross-origin';
-  player.src=episodePlayerURL(episode);
-
   const {duration}=episodeTiming(episode);
   let remaining=duration,halfway=false;
   let started=false,previous=null,interval=null,disposed=false,lockTimer=null;
@@ -142,7 +161,11 @@ function startEpisode(screen,episode,finish,onHalfway){
       lockTimer=setTimeout(()=>{
         screen.classList.remove('movie-start');
         player.inert=true;
-        if(document.activeElement===player)player.blur();
+        if(document.activeElement===player){
+          player.blur();
+          // WebKit may leave the next key event in the now inert frame.
+          if(document.activeElement===player)screen.closest('.movie-stage')?.querySelector('.movie-back')?.focus({preventScroll:true});
+        }
         MovieView.reveal();
       },400);
     }

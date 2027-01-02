@@ -457,6 +457,7 @@ function home(pose=0,auto=true,earned,stars){
   show('home',header()+homeControls()+sh(506,237)+
     button('pat',happy?'a':'a idle-pet','摸摸'+pets[state.pet].name,happy?Motion.markup(state.pet,1):idlePet(),'top:214px;left:26px;width:348px')+
     pantry()+
+    button('cinema','mid row mainbtn cinema-entry','动画城',icon('film',32)+'动画城')+
     button('earn-food','mid row mainbtn','获得食物','获得食物'));
   positionFood(earned);
   if(stars){
@@ -873,9 +874,10 @@ function backToVideo(){
   movie(study.k,state.resume[study.c]?.step??0);
 }
 // Keep a single player mounted when switching between framed and fullscreen views.
-let movieSession=null;
+let movieSession=null,film=null;
 function leaveMovie(){
   MovieView.close();
+  film=null;
   if(!movieSession)return;
   movieSession.dispose();
   movieSession=null;
@@ -889,17 +891,24 @@ function movie(k,step,playing=false){
     state.resume[c]={k,step,mode:'movie'};
     save();
   }
-  const back=button('map','round movie-nav movie-back','返回地图',icon('back',25));
-  const skip=button('skip-video','round movie-nav movie-skip','跳过视频，进入学习',icon('back',25),'',true);
+  showFilm(episode,playing,c);
+}
+// Both viewing modes share the same player. Only a lesson sets study and resume.
+function showFilm(episode,playing,bg,library=null){
+  const back=button(library?'film-back':'map','round movie-nav movie-back',library?'返回选集':'返回地图',icon('back',25));
+  const skip=library&&!library.next?'':button('skip-video','round movie-nav movie-skip',library?'下一集':'跳过视频，进入学习',icon('back',25),'',true);
   const expand=button('fullscreen','movie-expand','全屏播放',Fullscreen.symbol(false));
-  const language=episode.english?button('movie-language','movie-nav movie-language','换英文','换英文'):'';
+  const english=!!(library?.english&&episode.english);
+  const label=english?'换中文':'换英文';
+  const language=episode.english?button('movie-language','movie-nav movie-language',label,label):'';
   const poster=button('watch','movie-poster','播放动画 '+episode.title,
     div('cover-label','',episode.title)+div('poster-play','',icon('play',44))+
     div('duration','',episodeTiming(episode).label));
   const usePlayer=playing||nativeMovieStart;
   const box=div('movie-frame'+(episode.aspect==='4:3'?' movie-classic':''),'',
     (usePlayer?div('movie-screen',''):poster)+expand);
-  show('movie',div('movie-stage','',div('movie-layer','',back+language+skip+box)),c);
+  show('movie',div(library?'movie-stage cinema-stage':'movie-stage','',div('movie-layer','',back+language+skip+box)),bg);
+  film={episode,library,english};
   if(!usePlayer){
     const target=game.querySelector('.movie-poster');
     const src=videoCovers[episode.bvid];
@@ -915,35 +924,41 @@ function movie(k,step,playing=false){
     }
     return;
   }
-  playMovie(episode,k,step);
+  playMovie(library?.resumeAt);
 }
 function switchMovieLanguage(el){
-  const {c,k,step}=study;
-  const episode=episodes[lessonIndex(c,k)];
-  if(!episode.english)return;
+  if(!film?.episode.english)return;
   // A preview-only player cannot tell us when it stopped. Keep the full English
   // episode available in the same frame without changing the child's lesson.
-  study.english=!study.english;
-  el.textContent=study.english?'换中文':'换英文';
+  film.english=!film.english;
+  el.textContent=film.english?'换中文':'换英文';
   el.setAttribute('aria-label',el.textContent);
   movieSession?.dispose();
   movieSession=null;
   game.querySelector('.movie-screen,.movie-poster').outerHTML=div('movie-screen','');
-  playMovie(study.english?episode.english:episode,k,step);
+  playMovie();
   MovieView.reveal();
 }
-function playMovie(episode,k,step){
+function playMovie(resumeAt){
+  const {episode,english,library}=film;
+  const selected=english?episode.english:episode;
   const poster=game.querySelector('.movie-poster');
   if(poster)poster.outerHTML=div('movie-screen','');
   const screen=game.querySelector('.movie-screen');
   const skip=game.querySelector('.movie-skip');
-  skip.disabled=true;
+  if(skip)skip.disabled=!library;
+  if(library){
+    const source=resumeAt?{...selected,resumeAt}:selected;
+    movieSession=startCinemaPlayer(screen,source);
+    library.bookmark(episodeTiming(source).start,english);
+    return;
+  }
   const finish=()=>{
     if(!screen.isConnected||movieSession?.screen!==screen)return;
-    learn(k,step);
+    learn(study.k,study.step);
   };
-  movieSession=startEpisode(screen,episode,finish,()=>{
-    if(!screen.isConnected||movieSession?.screen!==screen)return;
+  movieSession=startEpisode(screen,selected,finish,()=>{
+    if(!skip||!screen.isConnected||movieSession?.screen!==screen)return;
     skip.disabled=false;
     MovieView.reveal();
   });
@@ -1117,6 +1132,12 @@ game.addEventListener('click',event=>{
   switch(act){
     case 'first':hatchFirst();break;
     case 'home':home();break;
+    case 'cinema':Cinema.open();break;
+    case 'series':Cinema.list(i);break;
+    case 'film-season':Cinema.season(i);break;
+    case 'episode':Cinema.play(i);break;
+    case 'continue-film':Cinema.resume();break;
+    case 'film-back':film?.library?.back();break;
     case 'pets':collection();break;
     case 'settings':SaveFiles.open();break;
     case 'basket':toggleBasket();break;
@@ -1149,8 +1170,12 @@ game.addEventListener('click',event=>{
     case 'lesson':enterLesson(i);break;
     case 'fullscreen':MovieView.toggle(el);break;
     case 'movie-language':switchMovieLanguage(el);break;
-    case 'watch':playMovie(episodes[lessonIndex(study.c,study.k)],study.k,study.step);break;
-    case 'skip-video':if(movieSession?.canSkip)learn(study.k,study.step);break;
+    case 'watch':playMovie();break;
+    case 'skip-video':
+      if(!movieSession?.canSkip)break;
+      if(film.library)film.library.next?.();
+      else learn(study.k,study.step);
+      break;
     case 'again':
       cancelWordMic();
       if(game.dataset.page==='learn')demonstrate(sample,true);
@@ -1166,7 +1191,9 @@ document.addEventListener('keydown',e=>{
   if(MovieView.close()||pageIsFull())return;
   if(game.classList.contains('basket-open'))return toggleBasket();
   const page=game.dataset.page;
-  if(page==='learn')backToVideo();
+  if(page==='movie'&&film?.library)film.library.back();
+  else if(page==='cinema')Cinema.back();
+  else if(page==='learn')backToVideo();
   else if(page==='quiz'||page==='movie')map();
   else if(page!=='starter')home(0,false);
 });
