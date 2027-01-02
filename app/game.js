@@ -895,7 +895,7 @@ function movie(k,step,playing=false){
   const language=episode.english?button('movie-language','movie-nav movie-language','换英文','换英文'):'';
   const poster=button('watch','movie-poster','播放动画 '+episode.title,
     div('cover-label','',episode.title)+div('poster-play','',icon('play',44))+
-    div('duration','',episode.time));
+    div('duration','',episodeTiming(episode).label));
   const usePlayer=playing||nativeMovieStart;
   const box=div('movie-frame'+(episode.aspect==='4:3'?' movie-classic':''),'',
     (usePlayer?div('movie-screen',''):poster)+expand);

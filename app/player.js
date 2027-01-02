@@ -73,12 +73,22 @@ const MovieView=(()=>{
   return {toggle,close,reveal};
 })();
 
+// Use the selected audio version's own runtime for the cover and both timers.
+function episodeTiming(episode){
+  const [minutes,seconds]=episode.time.split(':').map(Number);
+  const total=minutes*60+seconds;
+  const start=episode.title.startsWith('Yakka Dee ·')&&total>38?38:0;
+  const length=total-start;
+  return {start,duration:length*1000,label:Math.floor(length/60)+':'+String(length%60).padStart(2,'0')};
+}
+
 function episodePlayerURL(episode,mobile=nativeMovieStart){
   // Bilibili's licensed series use the season and episode IDs, not the upload player.
   const source=episode.episodeId?
     'seasonId='+episode.seasonId+'&episodeId='+episode.episodeId:
     'bvid='+episode.bvid+'&p='+episode.page+(episode.cid?'&cid='+episode.cid:'');
-  return 'https://player.bilibili.com/player.html?'+source+
+  const {start}=episodeTiming(episode);
+  return 'https://player.bilibili.com/player.html?'+source+(start?'&t='+start:'')+
     '&high_quality=1&danmaku=0&muted=0'+(mobile?'&autoplay=0&poster=1':'&autoplay=1');
 }
 
@@ -96,8 +106,7 @@ function startEpisode(screen,episode,finish,onHalfway){
   player.referrerPolicy='strict-origin-when-cross-origin';
   player.src=episodePlayerURL(episode);
 
-  const [minutes,seconds]=episode.time.split(':').map(Number);
-  const duration=(minutes*60+seconds)*1000;
+  const {duration}=episodeTiming(episode);
   let remaining=duration,halfway=false;
   let started=false,previous=null,interval=null,disposed=false,lockTimer=null;
   function resetClock(){
