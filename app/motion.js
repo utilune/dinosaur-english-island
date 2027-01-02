@@ -163,7 +163,7 @@ const Motion=(()=>{
     }
     sheets.clear();
   }
-  function sheet(id,pose){
+  function sheet(id,pose,retryData){
     if(activeId!==id){releaseSheets();activeId=id}
     const key=file(id,pose);
     if(sheets.has(key))return sheets.get(key);
@@ -179,13 +179,14 @@ const Motion=(()=>{
       let url;
       try{
         if(location.protocol!=='file:'&&typeof HomeAssets!=='undefined'){
-          const data=await HomeAssets.blob(key,f=>item.progress?.(f));
+          const data=retryData||await HomeAssets.blob(key,f=>item.progress?.(f));
           if(sheets.get(key)!==item)return false;
           // Pin the decoded pixels until the child changes pets. Large <img>
           // sheets can otherwise get decoded again on the first bite or jump.
-          if(typeof createImageBitmap==='function'){
+          if(!retryData&&typeof createImageBitmap==='function'){
             try{item.bitmap=await createImageBitmap(data)}catch{/* use the image decoder below */}
             if(sheets.get(key)!==item){item.bitmap?.close();return false}
+            if(item.bitmap)item.source=data;
           }
           if(!item.bitmap)url=URL.createObjectURL(data);
         }
@@ -253,9 +254,7 @@ const Motion=(()=>{
     canvas.className='newborn';
     const ctx=canvas.getContext('2d');
     item.ready.then(ok=>{
-      if(ok&&ctx&&!item.still){
-        draw({sheet:item,ctx,last:-1},item.clip?.hatch??(id ? .5 : 1/3));
-      }else{
+      if(!ok||!ctx||item.still||!draw({sheet:item,ctx,last:-1},item.clip?.hatch??(id ? .5 : 1/3))){
         const image=document.createElement('span');
         image.className='actor newborn';
         image.innerHTML=still(id,1);
@@ -270,6 +269,15 @@ const Motion=(()=>{
     if(!current)return;
     clearTimeout(current.poster);
   }
+  function restoreCanvas(event){
+    const run=current;
+    if(!run?.node.isConnected||reduced.matches)return;
+    if(run.spare===event.currentTarget)run.spare=null;
+    if(run.canvas!==event.currentTarget)return;
+    run.canvas=null;
+    run.node.innerHTML=still(run.id,run.pose);
+    play(run);
+  }
   function mount(){
     cancelPending();
     const previous=current;
@@ -281,6 +289,7 @@ const Motion=(()=>{
     // Keep the last painted frame while a new pose for the same pet arrives.
     if(!reduced.matches&&previous?.id===id&&previous.canvas){
       current.canvas=previous.canvas;
+      current.spare=previous.spare;
       node.replaceChildren(current.canvas);
     }
     play(current);
@@ -299,33 +308,56 @@ const Motion=(()=>{
       node.innerHTML=still(id,pose);
       return;
     }
-    const item=sheet(id,pose);
+    let item=sheet(id,pose);
     function poster(){
       if(live()&&!run.sheet)node.innerHTML=still(id,pose);
+    }
+    function fallback(){
+      if(!live())return false;
+      run.sheet=null;
+      poster();
+      if(pose===1||pose===2)run.poster=setTimeout(()=>{if(live())set(0)},duration[pose]);
+      return true;
+    }
+    function recover(){
+      if(!live())return false;
+      run.sheet=null;
+      // Some mobile decoders return a correctly sized bitmap that paints
+      // transparent pixels. Retry once with an <img> from the same WebP bytes.
+      const key=file(id,pose);
+      if(!item.bitmap||sheets.get(key)!==item)return fallback();
+      if(!node.firstChild||run.last>=0)poster();
+      item.bitmap.close();
+      sheets.delete(key);
+      item=sheet(id,pose,item.source);
+      return item.ready.then(ok=>ok?use():fallback());
     }
     function use(){
       if(!live())return false;
       clearTimeout(run.poster);
-      const canvas=run.canvas||(run.canvas=document.createElement('canvas'));
+      // Paint the first frame off screen. Never resize or clear the visible
+      // canvas until the next action has produced a real frame.
+      const canvas=run.spare||document.createElement('canvas');
+      if(!run.spare)canvas.addEventListener('contextlost',restoreCanvas);
       const ctx=canvas.getContext('2d');
-      if(!ctx||item.still){
-        poster();
-        if(pose===1||pose===2)run.poster=setTimeout(()=>{if(live())set(0)},duration[pose]);
-        return true;
-      }
+      if(!ctx||item.still)return fallback();
       if(pose===0||pose===4||(id>=11&&pose===1))run.start=performance.now();
       run.sheet=item;
       run.ctx=ctx;
       if(canvas.width!==item.size||canvas.height!==item.size)canvas.width=canvas.height=item.size;
       canvas.dataset.quality='full';
-      if(document.hidden)draw(run,0);
-      else tick(performance.now());
-      if(live()&&canvas.parentNode!==node)node.replaceChildren(canvas);
+      canvas.style.transform='';
+      if(!draw(run,0))return recover();
+      run.spare=run.canvas;
+      run.canvas=canvas;
+      run.recover=recover;
+      node.replaceChildren(canvas);
+      if(!document.hidden)raf=requestAnimationFrame(tick);
       return true;
     }
     if(item.loaded){run.ready=Promise.resolve(use());return}
     if(!node.firstChild&&!document.getElementById('loading'))run.poster=setTimeout(poster,700);
-    run.ready=item.ready.then(ok=>ok&&use());
+    run.ready=item.ready.then(ok=>ok?use():fallback());
   }
   function draw(run,phase){
     const {size,cols,image,count,band,scale=1,top=0}=run.sheet;
@@ -337,11 +369,17 @@ const Motion=(()=>{
       const lift=t>0&&t<1?4*t*(1-t)*jumpHeight[run.id-11]:0;
       run.canvas.style.transform=lift?'translate3d(0,'+(-100*lift)+'%,0)':'';
     }
-    if(run.last===n)return;
-    run.ctx.clearRect(0,0,size,size);
+    if(run.last===n)return true;
     const width=band*scale;
-    run.ctx.drawImage(run.sheet.bitmap||image,n%cols*band,Math.floor(n/cols)*size,band,size,(size-width)/2,top,width,size*scale);
+    try{
+      run.ctx.clearRect(0,0,size,size);
+      run.ctx.drawImage(run.sheet.bitmap||image,n%cols*band,Math.floor(n/cols)*size,band,size,(size-width)/2,top,width,size*scale);
+      // Every full-body clip crosses the center column. Read just that
+      // column once per action, never on the regular animation loop.
+      if(run.last<0&&location.protocol!=='file:'&&!run.ctx.getImageData(size>>1,0,1,size).data.some(v=>v))return false;
+    }catch{return false}
     run.last=n;
+    return true;
   }
   function tick(now){
     const run=current;
@@ -364,7 +402,7 @@ const Motion=(()=>{
         t=elapsed<450?bite*elapsed/450:bite+(1-bite)*(elapsed-450)/(duration[2]-450);
       }
     }else t%=1;
-    draw(run,t);
+    if(!draw(run,t)){run.recover();return}
     raf=requestAnimationFrame(tick);
   }
   function set(pose){

@@ -174,7 +174,8 @@ const SaveFiles=(()=>{
       page('游戏存档','<div class="save-actions">'+control('import','导入存档','green')+control('new','开启新游戏','yellow')+
         '</div><input type="file" multiple accept=".json,application/json" hidden>'+
         recovery+'<p>只保存在本机。换设备前，请先导出存档。</p>'+
-        control('bili','B 站登录 · 中文配音','bili-entry')+'<div class="save-list">'+cards+'</div>');
+        '<div class="video-logins">'+control('bili','bilibili会员登录','bili-entry')+
+        control('tencent','腾讯视频会员登录','tencent-entry')+'</div><div class="save-list">'+cards+'</div>');
       const files=body.querySelector('input');
       files.onchange=async()=>{
         if(!files.files.length)return;
@@ -196,15 +197,20 @@ const SaveFiles=(()=>{
           '</div><div class="save-actions">'+control('cancel','取消')+control('confirm','导入 '+imported.length+' 份','green')+'</div>');
       };
     }
-    function videoLogin(){
-      // Authentication stays inside Bilibili. Never infer login from iframe
-      // load, save a flag in the child's progress or request credentials here.
+    function videoLogin(provider){
+      // Authentication stays with the provider. An iframe load is not proof of login.
+      const bili=provider==='bili';
+      const title=bili?'bilibili会员登录':'腾讯视频会员登录';
+      const url=bili?'https://passport.bilibili.com/login':'https://film.video.qq.com/';
+      const hint=bili?'请在下方登录。浏览器若限制跨站登录，会员集可能只能试看。':
+        '请在腾讯视频会员页点「登录」。当前课程使用哔哩哔哩播放器，腾讯会员不能解锁哔哩哔哩会员集。';
       dialog.classList.add('video-account');
-      page('B 站官方登录',
-        '<div class="login-bar"><small>passport.bilibili.com</small>'+control('cancel','返回设置')+'</div>'+
-        '<p>请在下方登录，完成后关闭弹窗。游戏不保存账号和密码。浏览器若限制跨站登录，会员集可能只能试看。</p>'+
-        '<iframe title="哔哩哔哩官方登录页" src="https://passport.bilibili.com/login" '+
-        'sandbox="allow-scripts allow-forms allow-same-origin" referrerpolicy="no-referrer"></iframe>');
+      page(title,
+        '<div class="login-bar"><a href="'+url+'" target="_blank" rel="noopener noreferrer">在官网打开 ↗</a>'+
+        control('cancel','返回设置')+'</div>'+
+        '<p>'+hint+' 游戏不保存账号和密码。</p>'+
+        '<iframe title="'+title+'" src="'+url+'" sandbox="allow-scripts allow-forms allow-same-origin allow-popups" '+
+        'referrerpolicy="no-referrer"></iframe>');
     }
     function enter(id,recoveredChapter){
       const raw=localStorage.getItem(slotKey(id));
@@ -230,7 +236,7 @@ const SaveFiles=(()=>{
         switch(action){
           case 'close':dialog.close();break;
           case 'cancel':library();break;
-          case 'bili':videoLogin();break;
+          case 'bili':case 'tencent':videoLogin(action);break;
           case 'recover':{
             const c=Number(raw);
             if(!recoverable(c))return library();

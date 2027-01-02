@@ -84,7 +84,7 @@ function episodePlayerURL(episode,mobile=nativeMovieStart){
 
 // The external player exposes no reliable play/end events. Count only foreground
 // time after the desktop launch or the mobile player's first interaction.
-function startEpisode(screen,episode,finish){
+function startEpisode(screen,episode,finish,onHalfway){
   const player=document.createElement('iframe');
   player.title=episode.title;
   if(episode.aspect==='4:3')player.className='classic';
@@ -97,7 +97,8 @@ function startEpisode(screen,episode,finish){
   player.src=episodePlayerURL(episode);
 
   const [minutes,seconds]=episode.time.split(':').map(Number);
-  let remaining=(minutes*60+seconds)*1000;
+  const duration=(minutes*60+seconds)*1000;
+  let remaining=duration,halfway=false;
   let started=false,previous=null,interval=null,disposed=false,lockTimer=null;
   function resetClock(){
     previous=started && !document.hidden && navigator.onLine ? performance.now() : null;
@@ -119,6 +120,9 @@ function startEpisode(screen,episode,finish){
     if(remaining<=0){
       dispose();
       finish();
+    }else if(!halfway&&remaining<=duration/2){
+      halfway=true;
+      onHalfway?.();
     }
   }
   function begin(){
@@ -160,5 +164,5 @@ function startEpisode(screen,episode,finish){
   window.addEventListener('pageshow',resetClock);
   player.addEventListener('load',ready,{once:true});
   screen.append(player);
-  return {screen,dispose};
+  return {screen,dispose,get canSkip(){return halfway&&!disposed}};
 }

@@ -303,6 +303,7 @@ body:has(.wide [data-page=talk]) #notice{bottom:76%}
 }
 .movie-back{left:calc(var(--safe-l) + var(--film-gap))}
 .movie-skip{right:calc(var(--safe-r) + var(--film-gap))}
+.movie-skip:disabled{display:none}
 .movie-language{
   left:50%;transform:translateX(-50%);width:auto;min-height:40px;
   padding:0 16px;border:2px solid #fffde9;border-radius:99px;
@@ -463,10 +464,13 @@ body:has(.wide [data-page=talk]) #notice{bottom:76%}
 .save-panel .yellow{background:linear-gradient(#ffef86,#ffbd21);color:#723a09;box-shadow:0 3px #df8419}
 .save-panel .green,.save-panel .use-save{background:linear-gradient(#1b9470,#0c765b);color:white;box-shadow:0 3px #08553e}
 .save-panel form button{width:100%;font-size:17px}
-.save-panel .bili-entry{width:100%;background:#e2f3fa;color:#15526f}
+.video-logins{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:10px}
+.video-logins button{padding-inline:6px;font-size:14px}
+.save-panel .bili-entry{background:#e2f3fa;color:#15526f}
+.save-panel .tencent-entry{background:#e0f5eb;color:#10604b}
 .save-panel.video-account{width:min(1150px,96vw);max-height:96vh;max-height:96dvh;padding:12px}
 .video-account .login-bar{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.video-account small{font:600 13px system-ui;color:#1b6359}
+.video-account .login-bar a{font:600 14px system-ui;color:#15526f;text-underline-offset:3px}
 .save-panel.video-account p{margin:6px 0 10px;font-size:13px}
 .video-account iframe{display:block;width:100%;height:clamp(320px,66vh,660px);height:clamp(320px,66dvh,660px);border:0;border-radius:14px;background:white}
 @media(max-height:500px){

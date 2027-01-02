@@ -306,7 +306,7 @@ function hatchFirst(){
     revealEgg(0,()=>{home(1,false);delay(()=>{home(0,false);HomeChat.welcome()},1200)});
   });
 }
-const hungerInterval=2*60*60*1000;
+const hungerInterval=2*60*1000;
 function fullness(id=state.pet,now=Date.now()){
   const record=state.fullness[id];
   if(!record){
@@ -336,7 +336,12 @@ function updateHunger(){
     if(before>1&&value<=1)HomeChat.resume();
   }else if(game.dataset.page==='talk'&&value<=1)Motion.set(4);
 }
-setInterval(updateHunger,60000);
+// Feeding starts a new two-minute interval, independent of page load time.
+setInterval(()=>{
+  if(document.hidden)return;
+  const meter=game.querySelector('.satiety');
+  if(meter&&Number(meter.getAttribute('aria-valuenow'))!==fullness())updateHunger();
+},1000);
 function header(){
   const n=pets.filter((_,i)=>pending(i)).length;
   return button('pets','a round eggicon','我的恐龙',img(eggForLevel(state.chapter+1))+(n?div('count','',n):''))+
@@ -465,9 +470,18 @@ function home(pose=0,auto=true,earned,stars){
   }
 }
 function pat(){
+  if(busy||game.querySelector('[data-do=pat] [data-pose=happy]'))return;
   if(fullness()<=1)return HomeChat.pat();
-  home(1,false);
-  delay(()=>{home(0,false);HomeChat.pat()},reduced.matches?480:Motion.duration[1]+20);
+  // Keep the pet and the rest of the home screen mounted during the jump.
+  timers.forEach(clearTimeout);timers=[];
+  clearRating();
+  HomeChat.clear();
+  stopVoice();
+  Motion.set(1);
+  delay(()=>{
+    Motion.set(fullness()>1?0:4);
+    HomeChat.pat();
+  },reduced.matches?480:Motion.duration[1]+20);
 }
 function feed(i,source){
   const target=game.querySelector('.actor');
@@ -876,7 +890,7 @@ function movie(k,step,playing=false){
     save();
   }
   const back=button('map','round movie-nav movie-back','返回地图',icon('back',25));
-  const skip=button('skip-video','round movie-nav movie-skip','跳过视频，进入学习',icon('back',25));
+  const skip=button('skip-video','round movie-nav movie-skip','跳过视频，进入学习',icon('back',25),'',true);
   const expand=button('fullscreen','movie-expand','全屏播放',Fullscreen.symbol(false));
   const language=episode.english?button('movie-language','movie-nav movie-language','换英文','换英文'):'';
   const poster=button('watch','movie-poster','播放动画 '+episode.title,
@@ -922,11 +936,17 @@ function playMovie(episode,k,step){
   const poster=game.querySelector('.movie-poster');
   if(poster)poster.outerHTML=div('movie-screen','');
   const screen=game.querySelector('.movie-screen');
+  const skip=game.querySelector('.movie-skip');
+  skip.disabled=true;
   const finish=()=>{
     if(!screen.isConnected||movieSession?.screen!==screen)return;
     learn(k,step);
   };
-  movieSession=startEpisode(screen,episode,finish);
+  movieSession=startEpisode(screen,episode,finish,()=>{
+    if(!screen.isConnected||movieSession?.screen!==screen)return;
+    skip.disabled=false;
+    MovieView.reveal();
+  });
 }
 function wordActions(mode='',message='',stars,foodId){
   const area=game.querySelector('.lesson-actions');
@@ -1130,7 +1150,7 @@ game.addEventListener('click',event=>{
     case 'fullscreen':MovieView.toggle(el);break;
     case 'movie-language':switchMovieLanguage(el);break;
     case 'watch':playMovie(episodes[lessonIndex(study.c,study.k)],study.k,study.step);break;
-    case 'skip-video':learn(study.k,study.step);break;
+    case 'skip-video':if(movieSession?.canSkip)learn(study.k,study.step);break;
     case 'again':
       cancelWordMic();
       if(game.dataset.page==='learn')demonstrate(sample,true);
