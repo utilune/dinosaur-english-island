@@ -3,6 +3,8 @@ const game=document.querySelector('#game'), frame=document.querySelector('#frame
 const key='skyenglish.ten.v1';
 const slotKey=id=>id===1?key:key+'.slot.'+id;
 let activeSlot=1;
+// Compare with the exact version we loaded, including older save formats.
+let slotSnapshot=null;
 const dragon=(id,pose=0)=>'pet'+id+'-'+pose+'.webp'+(id>=11?'?v=jump1':'');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 // Reuse the download, but start a fresh animation on arrival and on cracking.
@@ -87,6 +89,15 @@ function deferPractice(data,id){
 }
 // Old saves could still be waiting for a third attempt.
 function restorePractice(data){
+  // A completed exam requires every lesson. Repair missing checkmarks without
+  // granting any new exam results, rewards or pets.
+  data.tests.forEach((answers,c)=>{
+    const count=lessonCount(c);
+    if(answers.length===count&&times(count,k=>k).every(k=>answers.includes(k))){
+      const start=lessonIndex(c,0);
+      data.steps.fill(3,start,start+count);
+    }
+  });
   for(const [id,count] of Object.entries(data.misses)){
     if(count<maxAttempts)continue;
     const card=Number(id),c=chapterForCard(card),resume=data.resume[c];
@@ -110,13 +121,16 @@ function readState(){
   try{
     const selected=Number(localStorage.getItem(key+'.active'));
     if(Number.isSafeInteger(selected)&&selected>1&&localStorage.getItem(slotKey(selected)))activeSlot=selected;
-    const current=extendSave(JSON.parse(localStorage.getItem(slotKey(activeSlot))));
+    const raw=localStorage.getItem(slotKey(activeSlot));
+    const current=extendSave(JSON.parse(raw));
     if(current && current.steps?.length===lessons.length && current.tests?.length===chapters.length && current.bag?.length===6){
       // The previous fourth stop contained two sets of three practice cards.
       for(const position of Object.values(current.resume||{})){
         if(position.k===3 && position.step>=3){position.k=4;position.step-=3}
       }
-      return restorePractice(currentCourse({...fresh,...current,course:current.course}));
+      const restored=restorePractice(currentCourse({...fresh,...current,course:current.course}));
+      slotSnapshot=raw;
+      return restored;
     }
     if(activeSlot!==1)return fresh;
     const old=JSON.parse(localStorage.getItem('skyenglish.v1'));
@@ -147,9 +161,19 @@ function notify(msg){
   noticeTimer=setTimeout(()=>el.textContent='',2400);
 }
 let state=readState();
+function slotIsCurrent(){
+  return localStorage.getItem(slotKey(activeSlot))===slotSnapshot;
+}
 function save(){
-  try{state.savedAt=Date.now();localStorage.setItem(slotKey(activeSlot),JSON.stringify(state))}
-  catch{notify('浏览器无法保存进度')}
+  try{
+    // Even opening a map saves the chapter. An old tab must never replace a
+    // newer lesson, inventory or hatch with its stale copy of the entire slot.
+    if(!slotIsCurrent())return SaveFiles.conflict();
+    const savedAt=Date.now(),next=JSON.stringify({...state,savedAt});
+    localStorage.setItem(slotKey(activeSlot),next);
+    slotSnapshot=next;
+    state.savedAt=savedAt;
+  }catch{setTimeout(()=>notify('进度未保存，请检查浏览器存储空间'),0)}
 }
 let timers=[], busy=false, invite=null;
 const delay=(callback,ms)=>timers.push(setTimeout(callback,ms));

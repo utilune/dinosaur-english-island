@@ -98,6 +98,32 @@ const SaveFiles=(()=>{
     try{sessionStorage.setItem(key+'.question',previousQuestion)}catch{}
     return [a,b];
   }
+  function conflict(){
+    if(document.getElementById('save-conflict'))return;
+    const alert=document.createElement('dialog');
+    alert.id='save-conflict';
+    alert.className='panel save-panel';
+    alert.innerHTML='<h2>存档已变化</h2><p>本页没有覆盖原存档。请重新读取最新进度。</p>'+
+      '<button class="green" type="button">重新读取</button>';
+    alert.oncancel=e=>e.preventDefault();
+    alert.querySelector('button').onclick=()=>location.reload();
+    document.body.append(alert);
+    alert.showModal();
+  }
+  // Only the currently open chapter may be restored, after parent verification.
+  function recoverable(c){
+    return !state.first&&c===state.chapter&&c===openChapter()&&!passed(c);
+  }
+  function restoredCopy(c){
+    const copy=checked(JSON.parse(JSON.stringify(state)));
+    const start=lessonIndex(c,0),count=lessonCount(c);
+    copy.steps.fill(3,start,start+count);
+    copy.tests[c]=times(count,k=>k);
+    delete copy.resume[c];
+    copy.chapter=Math.min(c+1,chapters.length-1);
+    copy.savedAt=Date.now();
+    return copy;
+  }
   function open(){
     if(document.querySelector('dialog[open]'))return;
     if(!state.first){
@@ -143,9 +169,11 @@ const SaveFiles=(()=>{
       }catch{
         cards='<article>'+summary(state)+control('export:'+activeSlot,'导出存档','export-save')+'</article>';
       }
+      const c=state.chapter;
+      const recovery=recoverable(c)?control('recover:'+c,'恢复第 '+(c+1)+' 章进度','export-save'):'';
       page('游戏存档','<div class="save-actions">'+control('import','导入存档','green')+control('new','开启新游戏','yellow')+
         '</div><input type="file" multiple accept=".json,application/json" hidden>'+
-        '<p>只保存在本机。换设备前，请先导出存档。</p>'+
+        recovery+'<p>只保存在本机。换设备前，请先导出存档。</p>'+
         control('bili','B 站登录 · 中文配音','bili-entry')+'<div class="save-list">'+cards+'</div>');
       const files=body.querySelector('input');
       files.onchange=async()=>{
@@ -178,17 +206,20 @@ const SaveFiles=(()=>{
         '<iframe title="哔哩哔哩官方登录页" src="https://passport.bilibili.com/login" '+
         'sandbox="allow-scripts allow-forms allow-same-origin" referrerpolicy="no-referrer"></iframe>');
     }
-    function enter(id){
-      const next=read(id);
+    function enter(id,recoveredChapter){
+      const raw=localStorage.getItem(slotKey(id));
+      const next=restorePractice(checked(JSON.parse(raw)));
       // Persist even a partly played first slot before leaving it.
       if(!localStorage.getItem(slotKey(activeSlot)))localStorage.setItem(slotKey(activeSlot),JSON.stringify(state));
       localStorage.setItem(key+'.active',String(id));
       switched=true;
       dialog.close();
       activeSlot=id;
-      state=restorePractice(next);
+      slotSnapshot=raw;
+      state=next;
       foodOffset=0;
-      if(state.first)starter();
+      if(recoveredChapter!==undefined)prize(recoveredChapter);
+      else if(state.first)starter();
       else preparePartner(state.pet,()=>home());
     }
     dialog.onclick=e=>{
@@ -200,6 +231,26 @@ const SaveFiles=(()=>{
           case 'close':dialog.close();break;
           case 'cancel':library();break;
           case 'bili':videoLogin();break;
+          case 'recover':{
+            const c=Number(raw);
+            if(!recoverable(c))return library();
+            if(!slotIsCurrent())return conflict();
+            page('恢复第 '+(c+1)+' 章',
+              '<p>仅在孩子已通过本章测验、进度却退回时使用。</p>'+
+              '<p>将另建一份存档，把本章 '+lessonCount(c)+' 关和测验标为已完成。'+
+              (state.owned.includes(c+1)?'已获得的恐龙不会重复发放。':'可以直接孵化'+pets[c+1].name+'。')+'</p>'+
+              '<p>保留原存档 '+activeSlot+'，食物仍为 '+totalFood()+' 份。</p>'+
+              '<div class="save-actions">'+control('cancel','取消')+control('restore:'+c,'确认恢复','green')+'</div>');
+            break;
+          }
+          case 'restore':{
+            const c=Number(raw);
+            if(!recoverable(c))return library();
+            if(!slotIsCurrent())return conflict();
+            const [id]=add([restoredCopy(c)]);
+            enter(id,c);
+            break;
+          }
           case 'import':body.querySelector('input[type=file]').click();break;
           case 'confirm':{
             const ids=add(imported);
@@ -233,5 +284,5 @@ const SaveFiles=(()=>{
     };
     dialog.showModal();
   }
-  return {open};
+  return {open,conflict};
 })();

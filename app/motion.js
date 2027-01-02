@@ -71,10 +71,24 @@ const Motion=(()=>{
     {size:640,count:48,ms:1740,rests:[0,1,2,3,4,20,21,22,23,24,25,26,27,28,44,45,46,47]},
     {size:528,count:48,ms:2500}
   ];
+  const spinosaurus=[
+    {size:512,count:48,ms:2500},
+    {size:576,count:48,ms:duration[1],hatch:0},
+    {size:576,count:48,ms:duration[2],bite:11},
+    {size:640,count:48,ms:1780,rests:[0,1,2,3,11,12,23,24,25,26,27,28,46,47]},
+    {size:528,count:48,ms:2550}
+  ];
+  const diplodocus=[
+    {size:512,count:48,ms:2520},
+    {size:576,count:42,ms:duration[1],hatch:0},
+    {size:576,count:42,ms:duration[2],bite:12},
+    {size:640,count:48,ms:1760,rests:[0,1,2,13,14,15,30,31,32,33,34,35,36,37,38,39,40,47]},
+    {size:528,count:48,ms:2600}
+  ];
   const clips=[alignedGuide,trex,triceratops,stegosaurus,brachiosaurus,
-    velociraptor,ankylosaurus,parasaurolophus,dilophosaurus];
+    velociraptor,ankylosaurus,parasaurolophus,dilophosaurus,spinosaurus,diplodocus];
   const mouths=[[.685,.4],[.695,.39],[.76,.49],[.794,.435],[.804,.337],[.804,.422],
-    [.774,.514],[.78,.37],[.74,.42],[.70,.37],[.80,.28],
+    [.774,.514],[.78,.37],[.74,.42],[.76,.41],[.82,.31],
     [.78,.36],[.79,.54],[.76,.46],[.76,.31],[.81,.43],[.76,.265],
     [.84,.478],[.73,.44],[.835,.57],[.72,.42]];
   // Levels 11–20 use the local full-body interpolation pipeline.
@@ -97,8 +111,8 @@ const Motion=(()=>{
     [[805,918],[899,888],[877,883],[934,864],[892,890]],
     [[921,933],[830,962],[835,954],[810,987],[927,903]],
     [[868,943],[775,989],[839,937],[903,937],[916,909]],
-    [[915,967],[1055,925],[1027,907],[1017,921],[996,923]],
-    [[937,988],[1042,936],[1004,930],[1040,925],[993,942]]
+    [[767,968],[892,925],[873,907],[846,921],[815,923]],
+    [[782,989],[880,936],[842,930],[863,925],[826,942]]
   ];
   let current=null,raf=0,activeId=-1;
   const sheets=new Map();
@@ -346,7 +360,7 @@ const Motion=(()=>{
       if(t>=1){set(0);return}
       // Food arrives at 450 ms, synchronized to the open jaw.
       if(pose===2){
-        const bite=run.sheet.clip?run.sheet.clip.bite/run.sheet.count:(id===9 ? .17 : .5);
+        const bite=run.sheet.clip?run.sheet.clip.bite/run.sheet.count:.5;
         t=elapsed<450?bite*elapsed/450:bite+(1-bite)*(elapsed-450)/(duration[2]-450);
       }
     }else t%=1;
