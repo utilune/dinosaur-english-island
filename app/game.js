@@ -48,10 +48,11 @@ const times=(n,fn)=>Array.from({length:n},(_,i)=>fn(i));
 // Keep the first 50 lessons and their practice IDs stable for existing saves.
 const lessonCount=c=>c<10?5:6;
 const lessonIndex=(c,k)=>Math.min(c,10)*5+Math.max(0,c-10)*6+k;
-// Each lesson keeps three save slots. A value of 3 still means completion.
+const questionCount=c=>c<10?5:10;
 const cardCount=index=>1+lessons[index].words.length;
-const validCard=id=>lessons[Math.floor(id/3)]&&id%3<cardCount(Math.floor(id/3));
-const chapterForCard=id=>id<150?Math.floor(id/15):10+Math.floor((id-150)/18);
+const cardId=(index,step=0)=>index<50?index*3+step:150+(index-50)*5+step;
+const cardLesson=id=>id<150?Math.floor(id/3):50+Math.floor((id-150)/5);
+const chapterForCard=id=>id<150?Math.floor(id/15):10+Math.floor((cardLesson(id)-50)/6);
 function extendSave(data){
   if(Array.isArray(data?.steps)&&data.steps.length===50&&Array.isArray(data.tests)&&data.tests.length===10){
     return {...data,steps:data.steps.concat(times(lessons.length-50,()=>0)),
@@ -60,7 +61,13 @@ function extendSave(data){
   return data;
 }
 function currentCourse(data){
-  if(data.course===2)return data;
+  if(data.course===3)return data;
+  // In the previous format three readings or six answers meant completion.
+  for(let i=50;i<data.steps.length;i++)if(data.steps[i]===3)data.steps[i]=cardCount(i);
+  for(let c=10;c<data.tests.length;c++){
+    if(data.tests[c].length===lessonCount(c)&&times(lessonCount(c),k=>k).every(k=>data.tests[c].includes(k)))
+      data.tests[c]=times(questionCount(c),k=>k);
+  }
   // Never prompt for an unrelated replacement word from a previous course.
   // Keep earned levels, pets, test results and inventory. Resume the changed
   // lesson at its new video, rather than in the middle of an old sentence.
@@ -68,17 +75,17 @@ function currentCourse(data){
   data.review=data.review.filter(id=>id<150);
   for(const id of Object.keys(data.misses))if(+id>=150)delete data.misses[id];
   for(const [c,r] of Object.entries(data.resume)){
-    if(+c>=10)data.resume[c]={k:r.k,step:0,mode:'movie'};
+    if(+c>=10)data.resume[c]={k:r.k,step:data.course===2?r.step:0,mode:'movie'};
   }
-  data.course=2;
+  data.course=3;
   return data;
 }
 function openChapter(){
-  const first=state.tests.findIndex((t,c)=>t.length<lessonCount(c));
+  const first=state.tests.findIndex((t,c)=>t.length<questionCount(c));
   return first<0?chapters.length-1:first;
 }
-const passed=c=>state.tests[c].length===lessonCount(c);
-const done=(c,k)=>state.steps[lessonIndex(c,k)]===3;
+const passed=c=>state.tests[c].length===questionCount(c);
+const done=(c,k)=>state.steps[lessonIndex(c,k)]===cardCount(lessonIndex(c,k));
 const pending=id=>id>0 && passed(id-1) && !state.owned.includes(id);
 const maxAttempts=2;
 function deferPractice(data,id){
@@ -92,28 +99,28 @@ function restorePractice(data){
   // A completed exam requires every lesson. Repair missing checkmarks without
   // granting any new exam results, rewards or pets.
   data.tests.forEach((answers,c)=>{
-    const count=lessonCount(c);
+    const count=questionCount(c);
     if(answers.length===count&&times(count,k=>k).every(k=>answers.includes(k))){
       const start=lessonIndex(c,0);
-      data.steps.fill(3,start,start+count);
+      data.steps.fill(cardCount(start),start,start+lessonCount(c));
     }
   });
   for(const [id,count] of Object.entries(data.misses)){
     if(count<maxAttempts)continue;
     const card=Number(id),c=chapterForCard(card),resume=data.resume[c];
     deferPractice(data,card);
-    if(resume?.mode==='learn'&&lessonIndex(c,resume.k)*3+resume.step===card){
+    if(resume?.mode==='learn'&&cardId(lessonIndex(c,resume.k),resume.step)===card){
       finishCard(data,{...resume,c,id:card});
     }
   }
   return data;
 }
 function phraseById(id){
-  const {focus,words}=lessons[Math.floor(id/3)];
-  return [focus,...words][id%3];
+  const index=cardLesson(id),{focus,words}=lessons[index];
+  return [focus,...words][id-cardId(index)];
 }
 function newState(){
-  return {course:2,first:true,pet:0,owned:[0],bag:foods.map(()=>0),chapter:0,
+  return {course:3,first:true,pet:0,owned:[0],bag:foods.map(()=>0),chapter:0,
     fullness:{},wordRewards:{},misses:{},review:[],steps:times(lessons.length,()=>0),tests:times(chapters.length,()=>[]),recent:[],resume:{},cursor:0};
 }
 function readState(){
@@ -126,7 +133,7 @@ function readState(){
     if(current && current.steps?.length===lessons.length && current.tests?.length===chapters.length && current.bag?.length===6){
       // The previous fourth stop contained two sets of three practice cards.
       for(const position of Object.values(current.resume||{})){
-        if(position.k===3 && position.step>=3){position.k=4;position.step-=3}
+        if(current.course!==3 && position.k===3 && position.step>=3){position.k=4;position.step-=3}
       }
       const restored=restorePractice(currentCourse({...fresh,...current,course:current.course}));
       slotSnapshot=raw;
@@ -713,8 +720,8 @@ function microphone(){
   setFollow('listening');
   listen(text,(stars,range)=>{
     if(invite===null)return;
-    if(stars>=2&&invite%3===0&&state.review.includes(invite)){
-      state.wordRewards[invite/3]=requestedFood??(state.cursor%foods.length);
+    if(stars>=2&&invite===cardId(cardLesson(invite))&&state.review.includes(invite)){
+      state.wordRewards[cardLesson(invite)]=requestedFood??(state.cursor%foods.length);
     }
     const proceed=recordPractice(invite,stars);
     const earned=stars?giveFood(stars,requestedFood):null;
@@ -823,6 +830,9 @@ function map(c=state.chapter){
 const swatches={red:'#f34140',blue:'#2486ee',green:'#35b456',yellow:'#ffda17',pink:'#ff94bb',purple:'#9d57da'};
 // Emoji colours vary by device. On colour cards the object itself must carry the answer.
 const colourShapes={
+  '👟':'<path d="M8 26Q21 36 29 22L43 36Q50 43 65 44Q75 45 75 59H6Z"/><path d="M6 56H75V64H6Z" fill="ivory"/><path d="M30 35L37 30M37 41L44 36" stroke="white"/>',
+  '🧥':'<path d="M27 10L13 17L4 51L16 55L22 35L18 71H62L58 35L64 55L76 51L67 17L53 10Z"/><path d="M27 10L40 30L53 10ZM40 30V71M23 50H33M47 50H57" fill="ivory"/>',
+  '👜':'<path d="M25 32V22A15 15 0 0 1 55 22V32" fill="none" stroke="currentColor" stroke-width="7"/><path d="M13 26H67L73 66Q40 74 7 66Z"/><path d="M13 26Q40 57 67 26" fill="none"/><rect x="35" y="38" width="10" height="8" rx="2" fill="ivory"/>',
   '⚽':'<circle cx="40" cy="40" r="33"/><path d="M14 60Q58 57 63 16" fill="none" stroke="white" stroke-width="5"/><ellipse cx="27" cy="22" rx="10" ry="5" transform="rotate(-35 27 22)" fill="white" opacity=".6" stroke="none"/>',
   '📘':'<rect x="14" y="7" width="52" height="66" rx="8"/><path d="M23 8V61M65 61H23Q12 64 20 71H65Z" fill="ivory"/><path d="M33 23H56M33 30H49" stroke="ivory"/>',
   '👒':'<ellipse cx="40" cy="53" rx="36" ry="13"/><path d="M17 49Q18 14 40 14T63 49Q40 60 17 49Z"/><path d="M18 39Q40 49 62 39" stroke="white" stroke-width="5" fill="none"/>',
@@ -886,7 +896,7 @@ function movie(k,step,playing=false){
   const c=state.chapter,index=lessonIndex(c,k);
   if(c>=10)prepareBlue();
   const episode=episodes[index];
-  study={c,k,step,id:index*3+step};
+  study={c,k,step,id:cardId(index,step)};
   if(!done(c,k)||state.resume[c]?.k===k){
     state.resume[c]={k,step,mode:'movie'};
     save();
@@ -1007,7 +1017,7 @@ function cancelWordMic(){
   wordActions();
 }
 function learn(k,step){
-  const c=state.chapter,id=lessonIndex(c,k)*3+step;
+  const c=state.chapter,id=cardId(lessonIndex(c,k),step);
   if(c>=10)prepareBlue();
   study={c,k,step,id};
   state.resume[c]={k,step,mode:'learn',episode:lessonIndex(c,k)};save();
@@ -1030,9 +1040,9 @@ function learn(k,step){
   demonstrate(sample);
 }
 function finishCard(data,{id,c,k,step}){
-  const i=Math.floor(id/3);
+  const i=cardLesson(id);
   const more=step+1<cardCount(i);
-  data.steps[i]=more?Math.max(data.steps[i],step+1):3;
+  data.steps[i]=Math.max(data.steps[i],step+1);
   data.recent=data.recent.filter(r=>r!==id);
   data.recent.push(id);
   if(more)data.resume[c]={k,step:step+1,mode:'learn',episode:i};
@@ -1052,24 +1062,27 @@ function exam(){
   if(pending(c+1))return prize(c);
   if(!passed(c)&&maps[lessonCount(c)].points.some((_,k)=>!done(c,k)))return;
   const replay=passed(c), correct=replay?[]:state.tests[c];
-  quiz={c,replay,correct,queue:times(lessonCount(c),i=>i).filter(i=>!correct.includes(i))};
+  quiz={c,replay,correct,queue:times(questionCount(c),i=>i).filter(i=>!correct.includes(i))};
   ask();
 }
 function ask(){
-  const {c,queue,correct}=quiz, n=queue[0], index=lessonIndex(c,n);
+  const {c,queue,correct}=quiz, n=queue[0],size=lessonCount(c);
+  // First check each lesson, then listen for details in four short phrases.
+  const extra=n>=size;
+  const index=lessonIndex(c,extra?[0,1,c===13?5:3,4][n-size]:n);
   const lesson=lessons[index];
-  const target=lesson.checkDetail?lesson.words[0]:lesson.focus;
+  const target=extra||lesson.checkDetail?lesson.words[0]:lesson.focus;
   quiz.meaning=target[1];
   sample=target[0];
-  const count=lessonCount(c),group=lessons.slice(lessonIndex(c,0),lessonIndex(c,count));
-  const sound=lessons[index].phonics;
+  const count=questionCount(c),group=lessons.slice(lessonIndex(c,0),lessonIndex(c,size));
+  const sound=extra?undefined:lesson.phonics;
   const number=Number(target[2]);
   const detail=target[3];
   const other=detail?randomOrder((Number(detail)?times(10,i=>String(i+1)):Object.keys(swatches))
     .filter(d=>d!==detail)).slice(0,2).map(d=>['',d,target[2],d]):
     number?randomOrder(times(c>=11?10:6,i=>i+1).filter(v=>v!==number&&Math.abs(v-number)<=2))
     .slice(0,2).map(v=>['',String(v),String(v)]):
-    randomOrder(group.map(l=>l.focus).filter(f=>f!==target)).slice(0,2);
+    randomOrder(group.filter(l=>l!==lesson).map(l=>l.focus)).slice(0,2);
   // Early phonics: hear the word and find the initial letter. Later: complete
   // its missing vowel. Do not show the spelling until the child has answered.
   const blend=sound?.includes('-');

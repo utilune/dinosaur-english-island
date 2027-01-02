@@ -187,6 +187,8 @@ body:has([data-page=talk]) #notice{bottom:40%;z-index:5}
 .basket-grid .snack.empty{background:#f3f0df;box-shadow:inset 0 2px 3px #83643520,0 3px #e8e2ca}
 .basket-grid .snack:not(:disabled):active{transform:scale(.94)}
 [data-page=learn]:has(.rating) .progress{display:none}
+[data-page=quiz] .progress:has(i:nth-child(10)){gap:5px}
+[data-page=quiz] .progress:has(i:nth-child(10)) i{width:13px}
 #frame:not(.wide) [data-page=learn] :is(.progress,.rating){left:min(50%,calc(136px + var(--extra-x)))}
 @media(max-aspect-ratio:7/10){
   #frame [data-page=learn] .rating{top:31px}

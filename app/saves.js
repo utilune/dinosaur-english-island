@@ -10,22 +10,21 @@ const SaveFiles=(()=>{
     String(+k)===k&&num(+k,n-1)&&test(item,+k));
   function checked(data){
     data=extendSave(data);
+    const expanded=data?.course===3;
+    const slots=expanded?cardId(lessons.length):lessons.length*3;
     if(!record(data)||typeof data.first!=='boolean'||!ids(data.owned,pets.length)||
       !data.owned.includes(0)||!data.owned.includes(data.pet)||!num(data.chapter,chapters.length-1)||
       !num(data.cursor)||!list(data.bag,foods.length,n=>num(n))||
-      !list(data.steps,lessons.length,n=>num(n,3))||!list(data.tests,chapters.length,(t,c)=>ids(t,lessonCount(c)))||
-      !ids(data.recent,lessons.length*3)||!ids(data.review,lessons.length*3)||
-      !table(data.wordRewards,lessons.length,n=>num(n,foods.length-1))||!table(data.misses,lessons.length*3,n=>num(n,2))||
+      !list(data.steps,lessons.length,(n,i)=>num(n,expanded?cardCount(i):3))||
+      !list(data.tests,chapters.length,(t,c)=>ids(t,expanded?questionCount(c):lessonCount(c)))||
+      !ids(data.recent,slots)||!ids(data.review,slots)||
+      !table(data.wordRewards,lessons.length,n=>num(n,foods.length-1))||!table(data.misses,slots,n=>num(n,2))||
       !table(data.fullness,pets.length,r=>record(r)&&num(r.value,5)&&num(r.at,8640000000000000))||
-      !table(data.resume,chapters.length,(r,c)=>record(r)&&num(r.k,lessonCount(c)-1)&&num(r.step,2)&&
+      !table(data.resume,chapters.length,(r,c)=>record(r)&&num(r.k,lessonCount(c)-1)&&num(r.step,expanded?cardCount(lessonIndex(c,r.k))-1:2)&&
         (r.mode==='movie'||(r.mode==='learn'&&r.episode===lessonIndex(c,r.k)))))throw Error('Invalid save');
     const result=newState();
     for(const field of Object.keys(result))result[field]=data[field];
     if(num(data.savedAt,8640000000000000))result.savedAt=data.savedAt;
-    if(result.course===2&&(!result.recent.every(validCard)||!result.review.every(validCard)||
-       !Object.keys(result.misses).every(id=>validCard(+id))||
-       Object.entries(result.resume).some(([c,r])=>r.step>=cardCount(lessonIndex(+c,r.k)))))
-      throw Error('Invalid lesson step');
     return currentCourse(result);
   }
   function slots(){
@@ -80,7 +79,7 @@ const SaveFiles=(()=>{
     return checked(obj.data);
   }
   function summary(data){
-    const completed=data.steps.filter(n=>n===3).length;
+    const completed=data.steps.filter((n,i)=>n===cardCount(i)).length;
     const stats=data.first?'从第一颗蛋开始':'Level '+(data.chapter+1)+' · 已完成 '+completed+'/'+lessons.length+' 关';
     const time=data.savedAt?new Date(data.savedAt).toLocaleString('zh-CN',{hour12:false}):'';
     return '<div class="save-detail">'+img(data.first?eggForLevel(1):dragon(data.pet),'save-avatar')+
@@ -117,8 +116,8 @@ const SaveFiles=(()=>{
   function restoredCopy(c){
     const copy=checked(JSON.parse(JSON.stringify(state)));
     const start=lessonIndex(c,0),count=lessonCount(c);
-    copy.steps.fill(3,start,start+count);
-    copy.tests[c]=times(count,k=>k);
+    copy.steps.fill(cardCount(start),start,start+count);
+    copy.tests[c]=times(questionCount(c),k=>k);
     delete copy.resume[c];
     copy.chapter=Math.min(c+1,chapters.length-1);
     copy.savedAt=Date.now();

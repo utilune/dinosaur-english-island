@@ -117,16 +117,25 @@ function startCinemaPlayer(screen,episode){
 }
 
 // Only lessons count foreground time after launch or the mobile player's first tap.
-function startEpisode(screen,episode,finish,onHalfway){
+function startEpisode(screen,episode,finish,onSkipReady){
   const player=episodeFrame(episode);
+  // Word Families needs the embedded speed menu. Keep the lesson timer and
+  // navigation separate from the free-viewing player.
+  const interactive=episode.title.startsWith('Word Families ·');
+  if(interactive){
+    screen.classList.add('cinema-player');
+    player.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
+  }else{
+    player.tabIndex=-1;
+    player.inert=!nativeMovieStart;
+  }
   if(episode.aspect==='4:3')player.className='classic';
-  player.tabIndex=-1;
-  player.inert=!nativeMovieStart;
   if(nativeMovieStart)screen.classList.add('movie-loading');
   screen.oncontextmenu=event=>event.preventDefault();
   player.allow="autoplay; fullscreen 'none'; picture-in-picture 'none'";
   const {duration}=episodeTiming(episode);
-  let remaining=duration,halfway=false;
+  const skipDelay=60_000;
+  let elapsed=0,skipReady=false;
   let started=false,previous=null,interval=null,disposed=false,lockTimer=null;
   function resetClock(){
     previous=started && !document.hidden && navigator.onLine ? performance.now() : null;
@@ -144,19 +153,22 @@ function startEpisode(screen,episode,finish,onHalfway){
     if(before===null||previous===null)return;
     // Ignore gaps caused by system sleep, background throttling or a suspended page.
     const delta=previous-before;
-    if(delta>0 && delta<1500)remaining-=delta;
-    if(remaining<=0){
+    if(delta>0 && delta<1500)elapsed+=delta;
+    if(elapsed>=duration){
       dispose();
       finish();
-    }else if(!halfway&&remaining<=duration/2){
-      halfway=true;
-      onHalfway?.();
+    }else if(!skipReady&&elapsed>=skipDelay){
+      skipReady=true;
+      onSkipReady?.();
     }
   }
   function begin(){
     started=true;
     resetClock();
-    if(nativeMovieStart){
+    if(interactive){
+      screen.classList.remove('movie-start');
+      MovieView.reveal();
+    }else if(nativeMovieStart){
       // Allow the tap/click sequence to finish before disabling embedded controls.
       lockTimer=setTimeout(()=>{
         screen.classList.remove('movie-start');
@@ -196,5 +208,5 @@ function startEpisode(screen,episode,finish,onHalfway){
   window.addEventListener('pageshow',resetClock);
   player.addEventListener('load',ready,{once:true});
   screen.append(player);
-  return {screen,dispose,get canSkip(){return halfway&&!disposed}};
+  return {screen,dispose,get canSkip(){return skipReady&&!disposed}};
 }

@@ -96,8 +96,8 @@ html:has(.cinema-player){overscroll-behavior-x:none}
 .movie-screen.cinema-player{touch-action:auto}
 .cinema-player iframe{top:0;height:100%;pointer-events:auto}
 .cinema-stage .movie-frame:focus-within{outline:0}
-.cinema-stage .movie-expand{top:6px;left:6px;right:auto;bottom:auto}
-.cinema-stage.movie-full .movie-expand{top:calc(var(--safe-t) + var(--film-back) + var(--film-gap) + 8px);left:6px}
+.cinema-stage .movie-expand,.cinema-player + .movie-expand{top:6px;left:6px;right:auto;bottom:auto}
+.movie-full .cinema-player + .movie-expand{top:calc(var(--safe-t) + var(--film-back) + var(--film-gap) + 8px);left:6px}
 @media (max-width:355px){
   #game[data-page=cinema]{padding-inline:6px}
   .cinema-card strong{font-size:12px}

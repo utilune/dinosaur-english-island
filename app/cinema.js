@@ -4,7 +4,7 @@ const Cinema=(()=>{
   const tiers=[
     ['零基础启蒙','didi','yakka','tutitu','timmy'],
     ['基础词汇','words','letters','numbers','who'],
-    ['对话与拼读','basic','gogo','blocks','fox','daily','role'],
+    ['对话与拼读','basic','gogo','blocks','world','fox','daily','role'],
     ['短篇故事','tire','bat','dinos','pocoyo','story','bluey'],
     ['生活与冒险','maisy','penelope','kipper','peppa','wings']
   ];
@@ -267,7 +267,44 @@ const Cinema=(()=>{
     };
     const library=[
       ['didi','迪迪狗的一天','🐶',didi],
-      ['yakka','亚克迪','🍎',episodes.filter(e=>e.title.startsWith('Yakka Dee ·'))],
+      ['yakka','亚克迪','🍎',[
+  {"word":"dog","title":"Yakka Dee · 狗（中文配音）","time":"5:08","bvid":"BV1ZYt9zqEBY","page":1,"cid":31643798929,"height":1080,"seasonId":107766,"episodeId":2034543,"picture":"🐶","caption":"小狗"},
+  {"word":"duck","title":"Yakka Dee · 鸭子（中文配音）","time":"4:58","bvid":"BV1qYt9zqEkC","page":1,"cid":31643799431,"height":1080,"seasonId":107766,"episodeId":2034547,"english":{"word":"duck","title":"Yakka Dee · Duck","time":"3:02","bvid":"BV1V6RGYiEdR","page":1,"cid":28792325930,"height":1080},"picture":"🦆","caption":"鸭子"},
+  {"word":"bird","title":"Yakka Dee · 鸟（中文配音）","time":"5:06","bvid":"BV1rxt9zGEhx","page":1,"cid":31643930159,"height":1080,"seasonId":107768,"episodeId":2035215,"english":{"word":"bird","title":"Yakka Dee · Bird","time":"3:04","bvid":"BV1ANES6ZES3","page":1,"cid":38993792704,"height":1080},"picture":"🐦","caption":"小鸟"},
+  {"word":"frog","title":"Yakka Dee · Frog","time":"5:09","bvid":"BV1X26VBfEv1","page":8,"cid":35653617815,"height":1080,"picture":"🐸","caption":"青蛙"},
+  {"word":"lion","title":"Yakka Dee · 狮子（中文配音）","time":"5:06","bvid":"BV1ZYt9zqEnd","page":1,"cid":31643798965,"height":1080,"seasonId":107766,"episodeId":2034555,"english":{"word":"lion","title":"Yakka Dee · Lion","time":"3:04","bvid":"BV1P5gBz9EVM","page":1,"cid":31185437430,"height":1080},"picture":"🦁","caption":"狮子"},
+  {"word":"dinosaur","title":"Yakka Dee · Dinosaur","time":"5:10","bvid":"BV1X26VBfEv1","page":1,"cid":35653553917,"height":1080,"picture":"🦖","caption":"恐龙"},
+  {"word":"apple","title":"Yakka Dee · 苹果（中文配音）","time":"5:03","bvid":"BV1qYt9zqECF","page":1,"cid":31643799442,"height":1080,"seasonId":107766,"episodeId":2034556,"english":{"word":"apple","title":"Yakka Dee · Apple","time":"3:10","bvid":"BV1Dk8EzhEXK","page":1,"cid":31337809504,"height":1080},"picture":"🍎","caption":"苹果"},
+  {"word":"banana","title":"Yakka Dee · 香蕉（中文配音）","time":"5:05","bvid":"BV17Yt9zBE9G","page":1,"cid":31643798955,"height":1080,"seasonId":107766,"episodeId":2034542,"picture":"🍌","caption":"香蕉"},
+  {"word":"carrot","title":"Yakka Dee · 胡萝卜（中文配音）","time":"5:02","bvid":"BV1nGtozUEAF","page":1,"cid":31644649089,"height":1080,"seasonId":107780,"episodeId":2035411,"picture":"🥕","caption":"胡萝卜"},
+  {"word":"strawberry","title":"Yakka Dee · Strawberry","time":"5:10","bvid":"BV1X26VBfEv1","page":7,"cid":35653617185,"height":1080,"picture":"🍓","caption":"草莓"},
+  {"word":"orange","title":"Yakka Dee · Orange","time":"5:09","bvid":"BV1X26VBfEv1","page":11,"cid":35653618199,"height":1080,"picture":"🍊","caption":"橙子"},
+  {"word":"bread","title":"Yakka Dee · 面包（中文配音）","time":"5:06","bvid":"BV16GtozUEUP","page":1,"cid":31644649742,"height":1080,"seasonId":107780,"episodeId":2035425,"english":{"word":"bread","title":"Yakka Dee · Bread","time":"5:07","bvid":"BV1tppBzhEz5","page":17,"cid":32403751421,"height":1080},"picture":"🍞","caption":"面包"},
+  {"word":"ball","title":"Yakka Dee · 球（中文配音）","time":"4:57","bvid":"BV1BYt9zqE5A","page":1,"cid":31643799055,"height":1080,"seasonId":107766,"episodeId":2034557,"english":{"word":"ball","title":"Yakka Dee · Ball","time":"2:59","bvid":"BV1SKhPzXE91","page":1,"cid":31375166514,"height":1080},"picture":"⚽","caption":"球"},
+  {"word":"book","title":"Yakka Dee · 图书（中文配音）","time":"5:07","bvid":"BV1qYt9zqEoL","page":1,"cid":31643861081,"height":1080,"seasonId":107766,"episodeId":2034544,"picture":"📘","caption":"书"},
+  {"word":"hat","title":"Yakka Dee · 帽子（中文配音）","time":"5:07","bvid":"BV1BYt9zqEFS","page":1,"cid":31643798977,"height":1080,"seasonId":107766,"episodeId":2034551,"english":{"word":"hat","title":"Yakka Dee · Hat","time":"3:08","bvid":"BV1JDRoYqEGP","page":1,"cid":29248979931,"height":1080},"picture":"👒","caption":"帽子"},
+  {"word":"boots","title":"Yakka Dee · 靴子（中文配音）","time":"5:08","bvid":"BV17Yt9zBESn","page":1,"cid":31643799430,"height":1080,"seasonId":107766,"episodeId":2034545,"picture":"👢","caption":"靴子"},
+  {"word":"house","title":"Yakka Dee · 房子（中文配音）","time":"5:05","bvid":"BV17Yt9zBEXx","page":1,"cid":31643799413,"height":1080,"seasonId":107766,"episodeId":2034554,"english":{"word":"house","title":"Yakka Dee · House","time":"3:06","bvid":"BV1Vfg8zDECF","page":1,"cid":31163942436,"height":1080},"picture":"🏠","caption":"房子"},
+  {"word":"chair","title":"Yakka Dee · Chair","time":"5:09","bvid":"BV1X26VBfEv1","page":18,"cid":35653619076,"height":1080,"picture":"🪑","caption":"椅子"},
+  {"word":"car","title":"Yakka Dee · 汽车（中文配音）","time":"5:05","bvid":"BV1BYt9zqE5G","page":1,"cid":31643798824,"height":1080,"seasonId":107766,"episodeId":2034560,"english":{"word":"car","title":"Yakka Dee · Car","time":"3:05","bvid":"BV1v51EBREmo","page":1,"cid":33698349085,"height":1080},"picture":"🚗","caption":"小汽车"},
+  {"word":"bus","title":"Yakka Dee · 公交车（中文配音）","time":"5:05","bvid":"BV1BYt9zqELP","page":1,"cid":31643798946,"height":1080,"seasonId":107766,"episodeId":2034549,"english":{"word":"bus","title":"Yakka Dee · Bus","time":"3:06","bvid":"BV1sfQ5YnEPQ","page":1,"cid":28816575321,"height":1080},"picture":"🚌","caption":"公交车"},
+  {"word":"boat","title":"Yakka Dee · 轮船（中文配音）","time":"5:02","bvid":"BV1qYt9zqE2Y","page":1,"cid":31643798831,"height":1080,"seasonId":107766,"episodeId":2034553,"english":{"word":"boat","title":"Yakka Dee · Boat","time":"3:04","bvid":"BV1NFRmYDENc","page":1,"cid":29280633670,"height":1080},"picture":"⛵","caption":"小船"},
+  {"word":"bike","title":"Yakka Dee · 自行车（中文配音）","time":"5:06","bvid":"BV1BYt9zqEuB","page":1,"cid":31643798949,"height":1080,"seasonId":107766,"episodeId":2034546,"picture":"🚲","caption":"自行车"},
+  {"word":"robot","title":"Yakka Dee · 机器人（中文配音）","time":"5:10","bvid":"BV1nGtozUE39","page":1,"cid":31644648734,"height":1080,"seasonId":107780,"episodeId":2035413,"picture":"🤖","caption":"机器人"},
+  {"word":"clock","title":"Yakka Dee · Clock","time":"5:07","bvid":"BV1X26VBfEv1","page":10,"cid":35653618005,"height":1080,"picture":"🕒","caption":"时钟"},
+  {"word":"crab","title":"Yakka Dee · Crab","time":"5:07","bvid":"BV1X26VBfEv1","page":5,"cid":35653616075,"height":1080,"picture":"🦀","caption":"螃蟹"},
+  {"word":"snail","title":"Yakka Dee · 蜗牛（中文配音）","time":"5:08","bvid":"BV1nGtozUEnm","page":1,"cid":31644648967,"height":1080,"seasonId":107780,"episodeId":2035412,"picture":"🐌","caption":"蜗牛"},
+  {"word":"ant","title":"Yakka Dee · Ant","time":"5:05","bvid":"BV1X26VBfEv1","page":14,"cid":35653618579,"height":1080,"picture":"🐜","caption":"蚂蚁"},
+  {"word":"sun","title":"Yakka Dee · 太阳（中文配音）","time":"5:05","bvid":"BV1nGtozUEcJ","page":1,"cid":31644649828,"height":1080,"seasonId":107780,"episodeId":2035423,"english":{"word":"sun","title":"Yakka Dee · Sun","time":"5:06","bvid":"BV1tppBzhEz5","page":15,"cid":32403686829,"height":1080},"picture":"☀️","caption":"太阳"},
+  {"word":"grass","title":"Yakka Dee · 青草（中文配音）","time":"5:05","bvid":"BV1nGtozUEoQ","page":1,"cid":31644648924,"height":1080,"seasonId":107780,"episodeId":2035422,"english":{"word":"grass","title":"Yakka Dee · Grass","time":"5:06","bvid":"BV1tppBzhEz5","page":14,"cid":32403623796,"height":1080},"picture":"🌱","caption":"草"},
+  {"word":"star","title":"Yakka Dee · 星星（中文配音）","time":"5:07","bvid":"BV16GtozUES7","page":1,"cid":31644649458,"height":1080,"seasonId":107780,"episodeId":2035418,"english":{"word":"star","title":"Yakka Dee · Star","time":"5:08","bvid":"BV1tppBzhEz5","page":10,"cid":32403557703,"height":1080},"picture":"⭐","caption":"星星"},
+  {"word":"eyes","title":"Yakka Dee · Eyes","time":"5:10","bvid":"BV1X26VBfEv1","page":6,"cid":35653617050,"height":1080,"picture":"👀","caption":"眼睛"},
+  {"word":"ear","title":"Yakka Dee · Ear","time":"5:10","bvid":"BV1X26VBfEv1","page":4,"cid":35653615724,"height":1080,"picture":"👂","caption":"耳朵"},
+  {"word":"hand","title":"Yakka Dee · Hand","time":"5:05","bvid":"BV1X26VBfEv1","page":15,"cid":35653618682,"height":1080,"picture":"✋","caption":"手"},
+  {"word":"toothbrush","title":"Yakka Dee · 牙刷（中文配音）","time":"5:09","bvid":"BV1nGtozUEjn","page":1,"cid":31644648840,"height":1080,"seasonId":107780,"episodeId":2035410,"picture":"🪥","caption":"牙刷"},
+  {"word":"slippers","title":"Yakka Dee · 拖鞋（中文配音）","time":"5:09","bvid":"BV1nGtozSEbQ","page":1,"cid":31644648750,"height":1080,"seasonId":107780,"episodeId":2035421,"english":{"word":"slippers","title":"Yakka Dee · Slippers","time":"5:10","bvid":"BV1tppBzhEz5","page":13,"cid":32403622554,"height":1080},"picture":"🩴","caption":"拖鞋"},
+  {"word":"blanket","title":"Yakka Dee · 毯子（中文配音）","time":"5:08","bvid":"BV1nGtozUEgN","page":1,"cid":31644649867,"height":1080,"seasonId":107780,"episodeId":2035426,"english":{"word":"blanket","title":"Yakka Dee · Blanket","time":"5:09","bvid":"BV1tppBzhEz5","page":18,"cid":32403752577,"height":1080},"picture":"🛏️","caption":"毯子"}
+]],
       ['tutitu','玩具拼装','🚌',[
           ["BV1xU4y1m7Da",718847564,190,"一起拼校车"],
           ["BV13J411R7zc",131606979,311,"飞机和数字"],
@@ -384,8 +421,34 @@ const Cinema=(()=>{
           [38,29863641853,844,"魔术师"],
           [39,29863642624,805,"GOGO电视台"]
         ])],
-      ['blocks','字母积木','🔤',lessonsById('BV1Av2oBUEGA')],
-      ['fox','小狐狸拼读','🦊',fox],
+      ['blocks','字母积木','🔤',[
+  {"word":"tap","title":"Alphablocks · Taps","time":"5:07","bvid":"BV1Av2oBUEGA","page":27,"cid":34557200587,"height":720,"picture":"👆"},
+  {"word":"pin","title":"Alphablocks · In","time":"5:07","bvid":"BV1Av2oBUEGA","page":28,"cid":34557200537,"height":720,"picture":"🧷"},
+  {"word":"man","title":"Alphablocks · Man","time":"5:07","bvid":"BV1Av2oBUEGA","page":29,"cid":34557200595,"height":720,"picture":"👨"},
+  {"word":"dog","title":"Alphablocks · Dog","time":"5:07","bvid":"BV1Av2oBUEGA","page":31,"cid":34557200745,"height":720,"picture":"🐶"},
+  {"word":"cat","title":"Alphablocks · Cat","time":"5:07","bvid":"BV1Av2oBUEGA","page":32,"cid":34557200757,"height":720,"picture":"🐱"},
+  {"word":"hen","title":"Alphablocks · Hen","time":"5:06","bvid":"BV1Av2oBUEGA","page":36,"cid":34557200702,"height":720,"picture":"🐔"},
+  {"word":"pen","title":"Alphablocks · Pen","time":"5:06","bvid":"BV1Av2oBUEGA","page":33,"cid":34557200765,"height":720,"picture":"🖊️"},
+  {"word":"red","title":"Alphablocks · Red","time":"5:07","bvid":"BV1Av2oBUEGA","page":35,"cid":34557200774,"height":720,"picture":"🔴"},
+  {"word":"bus","title":"Alphablocks · Bop","time":"5:07","bvid":"BV1Av2oBUEGA","page":37,"cid":34557200704,"height":720,"picture":"🚌"},
+  {"word":"fan","title":"Alphablocks · Fred","time":"5:07","bvid":"BV1Av2oBUEGA","page":38,"cid":34557200709,"height":720,"picture":"🪭"},
+  {"word":"log","title":"Alphablocks · Lips","time":"5:06","bvid":"BV1Av2oBUEGA","page":43,"cid":34557200947,"height":720,"picture":"🪵"},
+  {"word":"web","title":"Alphablocks · Web","time":"5:06","bvid":"BV1Av2oBUEGA","page":44,"cid":34557200840,"height":720,"picture":"🕸️"},
+  {"word":"mat","title":"Alphablocks · The Cat Sat on the Mat","time":"5:05","bvid":"BV1Av2oBUEGA","page":51,"cid":34557200993,"height":720,"picture":"🟫"},
+  {"word":"hat","title":"Alphablocks · Hat","time":"5:04","bvid":"BV1Av2oBUEGA","page":55,"cid":34557201017,"height":720,"picture":"👒"},
+  {"word":"bag","title":"Alphablocks · Top","time":"3:05","bvid":"BV1Av2oBUEGA","page":3,"cid":34557200280,"height":720,"picture":"🎒"},
+  {"word":"pig","title":"Alphablocks · Wig","time":"5:06","bvid":"BV1Av2oBUEGA","page":48,"cid":34557201057,"height":720,"picture":"🐷"},
+  {"word":"kid","title":"Alphablocks · Kick","time":"5:06","bvid":"BV1Av2oBUEGA","page":47,"cid":34557200967,"height":720,"picture":"🧒"},
+  {"word":"win","title":"Alphablocks · Win","time":"5:05","bvid":"BV1Av2oBUEGA","page":54,"cid":34557201013,"height":720,"picture":"🏆"},
+  {"word":"bed","title":"Alphablocks · Box","time":"5:06","bvid":"BV1Av2oBUEGA","page":45,"cid":34557200887,"height":720,"picture":"🛏️"},
+  {"word":"pot","title":"Alphablocks · Dot","time":"5:05","bvid":"BV1Av2oBUEGA","page":42,"cid":34557200829,"height":720,"picture":"🍲"},
+  {"word":"hot","title":"Alphablocks · Little Red N","time":"5:05","bvid":"BV1Av2oBUEGA","page":56,"cid":34557201102,"height":720,"picture":"🥵"},
+  {"word":"cup","title":"Alphablocks · Up","time":"5:07","bvid":"BV1Av2oBUEGA","page":34,"cid":34557200769,"height":720,"picture":"🥛"},
+  {"word":"bug","title":"Alphablocks · Wish","time":"5:05","bvid":"BV1Av2oBUEGA","page":52,"cid":34557201089,"height":720,"picture":"🐛"},
+  {"word":"sun","title":"Alphablocks · Rainbow","time":"5:06","bvid":"BV1Av2oBUEGA","page":49,"cid":34557201064,"height":720,"picture":"☀️"}
+]],
+      ['world','单词世界','🌏',episodes.filter(e=>e.title.startsWith('WordWorld ·'))],
+      ['fox','小狐狸拼读','🦊',fox.concat(episodes.filter(e=>e.title.startsWith('Word Families ·')&&(e.page===5||e.page>=16)).sort((a,b)=>a.page-b.page))],
       ['daily','亲子英语','🎒',daily],
       ['role','角色扮演','🎭',lessonsById('BV1h5411D7n9')],
       ['tire','汽车小镇','🚗',[
@@ -679,7 +742,7 @@ const Cinema=(()=>{
       if(!visibleEpisode(ep))return '';
       const number=season===0?ep.season+'-'+ep.number:ep.number??n+1;
       const lesson=lessons[episodes.indexOf(ep)];
-      const text=s.id==='yakka'?lesson.focus[1]:ep.title.split(' · ').pop();
+      const text=ep.caption||ep.title.split(' · ').pop();
       const pic=ep.picture||lesson?.focus[2]||s.picture;
       const current=last?.n===n;
       const mark=[ep.charge?'充电专属':ep.vip?'会员':'',current?(last.done?'已看完':'上次看'):''].filter(Boolean).join(' ');
