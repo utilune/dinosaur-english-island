@@ -444,5 +444,35 @@ const Motion=(()=>{
   function ready(){
     return current?.ready??Promise.resolve(!current||reduced.matches||!!current.sheet);
   }
-  return {markup,mount,newborn,set,voice,duration,mouths,ready,prepare,prepared};
+  // Load one loop per fighter without evicting the home pet's five sheets.
+  async function arenaLoop(id,node,pose=0){
+    node.innerHTML=still(id,pose);
+    if(reduced.matches)return;
+    let item=sheets.get(file(id,pose));
+    if(item){
+      if(!await item.ready||item.still)return;
+    }else{
+      const image=new Image();
+      image.src=file(id,pose);
+      try{await image.decode()}catch{return}
+      const clip=id>=11?localClip[pose]:clips[id][pose];
+      const {size,count,scale=1}=clip,cols=count/6;
+      item={clip,image,size,count,scale,cols,band:image.naturalWidth/cols,top:Math.round(size*ground(id)*(1-scale))};
+    }
+    if(!node.isConnected)return;
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=item.size;
+    const run={id,pose,canvas,sheet:item,ctx:canvas.getContext('2d'),last:-1};
+    const start=performance.now();
+    function loop(now){
+      if(!node.isConnected||reduced.matches||!draw(run,(Math.max(0,now-start)/item.clip.ms)%1)){
+        if(node.isConnected)node.innerHTML=still(id,pose);
+        return;
+      }
+      if(!canvas.isConnected)node.replaceChildren(canvas);
+      requestAnimationFrame(loop);
+    }
+    loop(start);
+  }
+  return {markup,mount,newborn,set,voice,duration,mouths,ready,prepare,prepared,arenaLoop,still};
 })();

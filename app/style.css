@@ -101,10 +101,12 @@ body:has([data-page=talk]) #notice{bottom:40%;z-index:5}
 .list{max-height:546px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y}
 .list .tile{touch-action:pan-y}
 .list.many{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;padding:14px 11px 19px}
-.many .tile{width:98px;height:117px;grid-template-rows:86px 22px;align-content:center}
+.many .tile{width:98px;height:139px;grid-template-rows:86px 21px 21px;align-content:center}
+.many .tile:is(.pending,.locked){grid-template-rows:1fr}
 .many .tile img{width:86px;height:84px}
 .pet-name{color:#194f39;font:800 16px/22px "PingFang SC","Microsoft YaHei",sans-serif;white-space:nowrap}
-.locked .pet-name{color:#506642}
+.arena-points{display:inline-flex;align-items:center;justify-content:center;gap:.22em;font:800 14px/1.3 system-ui,sans-serif;color:#7d4312;background:#ffe595;border-radius:1em;padding:0 .58em}
+.arena-points svg{width:1.14em;height:1.14em}
 .sel .pet-name{color:#794111}
 .many .tile.sel .count{top:-5px;bottom:auto;left:-4px;right:auto;width:28px;min-width:28px;height:28px;border-width:2px}
 .tile .count{display:grid;place-items:center}

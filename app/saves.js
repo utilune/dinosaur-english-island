@@ -18,12 +18,13 @@ const SaveFiles=(()=>{
       !list(data.steps,lessons.length,(n,i)=>num(n,expanded?cardCount(i):3))||
       !list(data.tests,chapters.length,(t,c)=>ids(t,expanded?questionCount(c):lessonCount(c)))||
       !ids(data.recent,slots)||!ids(data.review,slots)||
+      (data.arenaScores!==undefined&&!table(data.arenaScores,pets.length,Number.isSafeInteger))||
       !table(data.wordRewards,lessons.length,n=>num(n,foods.length-1))||!table(data.misses,slots,n=>num(n,2))||
       !table(data.fullness,pets.length,r=>record(r)&&num(r.value,5)&&num(r.at,8640000000000000))||
       !table(data.resume,chapters.length,(r,c)=>record(r)&&num(r.k,lessonCount(c)-1)&&num(r.step,expanded?cardCount(lessonIndex(c,r.k))-1:2)&&
         (r.mode==='movie'||(r.mode==='learn'&&r.episode===lessonIndex(c,r.k)))))throw Error('Invalid save');
     const result=newState();
-    for(const field of Object.keys(result))result[field]=data[field];
+    for(const field of Object.keys(result))if(data[field]!==undefined)result[field]=data[field];
     if(num(data.savedAt,8640000000000000))result.savedAt=data.savedAt;
     return currentCourse(result);
   }
@@ -228,7 +229,7 @@ const SaveFiles=(()=>{
             page('恢复第 '+(c+1)+' 章',
               '<p>仅在孩子已通过本章测验、进度却退回时使用。</p>'+
               '<p>将另建一份存档，把本章 '+lessonCount(c)+' 关和测验标为已完成。'+
-              (state.owned.includes(c+1)?'已获得的恐龙不会重复发放。':'可以直接孵化'+pets[c+1].name+'。')+'</p>'+
+              (state.owned.includes(c+1)?'已获得的恐龙不会重复发放。':'可以直接孵化本章的恐龙蛋。')+'</p>'+
               '<p>保留原存档 '+activeSlot+'，食物仍为 '+totalFood()+' 份。</p>'+
               '<div class="save-actions">'+control('cancel','取消')+control('restore:'+c,'确认恢复','green')+'</div>');
             break;

@@ -123,7 +123,7 @@ function phraseById(id){
   return [focus,...words][id-cardId(index)];
 }
 function newState(){
-  return {course:3,first:true,pet:0,owned:[0],bag:foods.map(()=>0),chapter:0,
+  return {course:3,first:true,pet:0,owned:[0],arenaScores:{},bag:foods.map(()=>0),chapter:0,
     fullness:{},wordRewards:{},misses:{},review:[],steps:times(lessons.length,()=>0),tests:times(chapters.length,()=>[]),recent:[],resume:{},cursor:0};
 }
 function readState(){
@@ -467,6 +467,7 @@ function home(pose=0,auto=true,earned,stars){
   show('home',header()+homeControls()+sh(506,237)+
     button('pat',happy?'a':'a idle-pet','摸摸'+pets[state.pet].name,happy?Motion.markup(state.pet,1):idlePet(),'top:214px;left:26px;width:348px')+
     pantry()+
+    button('arena','mid row mainbtn arena-entry','斗兽场',Arena.cup+'斗兽场')+
     button('cinema','mid row mainbtn cinema-entry','动画城',icon('film',32)+'动画城')+
     button('earn-food','mid row mainbtn','获得食物','获得食物'));
   positionFood(earned);
@@ -759,11 +760,11 @@ function tile(id,showName=false){
   const current=id===state.pet,egg=pending(id),locked=!egg&&!state.owned.includes(id);
   const action=locked?'pet-map':(egg?'hatch:':'pet:')+id;
   const name=pets[id].name;
-  const label=locked?'Level '+id+' '+name+'蛋，打开关卡地图':egg?'孵化 Level '+id+' '+name+'蛋':
-    (current?'当前首页伙伴，':'选择')+name;
+  const label=locked?'Level '+id+' 恐龙蛋，打开关卡地图':egg?'孵化 Level '+id+' 恐龙蛋':
+    (current?'当前首页伙伴，':'选择')+name+(showName?'，斗兽场积分 '+Arena.points(id):'');
   const image=locked||egg?img(eggForLevel(id),'collection-egg'):img(dragon(id));
   const badge=current?div('count','',icon('check',20)):egg?div('hatch-star','',icon('star',26)):'';
-  const caption=showName?'<span class="pet-name">'+name+'</span>':'';
+  const caption=showName&&!locked&&!egg?'<span class="pet-name">'+name+'</span>'+Arena.badge(id):'';
   return button(action,'tile'+(current?' sel':locked?' locked':egg?' pending':''),label,image+caption+badge);
 }
 function collection(){
@@ -792,7 +793,7 @@ function prize(c){
   const id=c+1;
   if(!pending(id))return map();
   show('prize',homeBtn()+levelBadge(c,68)+title('新恐龙蛋',134)+startEgg(349,id)+
-    button('hatch:'+id,'mid egg-hit','孵化'+pets[id].name,'','top:333px'),c);
+    button('hatch:'+id,'mid egg-hit','孵化恐龙蛋','','top:333px'),c);
   playHatchLight(game.querySelector('.eggbig'));
 }
 const maps={
@@ -1198,6 +1199,8 @@ game.addEventListener('click',event=>{
   switch(act){
     case 'first':hatchFirst();break;
     case 'home':home();break;
+    case 'arena':Arena.open();break;
+    case 'duel':Arena.action(raw);break;
     case 'cinema':Cinema.open();break;
     case 'series':Cinema.list(i);break;
     case 'film-season':Cinema.season(i);break;
@@ -1258,6 +1261,7 @@ document.addEventListener('keydown',e=>{
   if(game.classList.contains('basket-open'))return toggleBasket();
   const page=game.dataset.page;
   if(page==='movie'&&film?.library)film.library.back();
+  else if(page==='arena')Arena.back();
   else if(page==='cinema')Cinema.back();
   else if(page==='learn')backToVideo();
   else if(page==='quiz'||page==='movie')map();
